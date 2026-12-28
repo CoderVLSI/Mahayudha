@@ -5,12 +5,8 @@ Last updated 2026-12-28. Read this first, then `README.md` (which is partly out 
 ## Where things stand
 
 - Working branch: `claude/kind-lovelace-jsfuq3`, based on `main` (`ca4ec7d`).
-- **Pushing failed with a 403 all day**: Claude had no GitHub access to the repo. The owner has to connect GitHub or install the Claude GitHub App. If this file is not on GitHub, the work is only in the original session and in the backup file `mahayudha-work.bundle` that was sent to the owner.
-- To restore from the bundle, in a clone of the repo:
-
-  ```bash
-  git fetch /path/to/mahayudha-work.bundle claude/kind-lovelace-jsfuq3:claude/kind-lovelace-jsfuq3
-  ```
+- The branch is on GitHub. Pushing was refused (403) for most of 2026-12-28 and then started working. If it fails again, the owner has to reconnect GitHub or install the Claude GitHub App on the repo.
+- No pull request is open, and nothing is merged into `main`.
 
 ### Done
 
