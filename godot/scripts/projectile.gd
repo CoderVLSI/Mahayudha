@@ -275,7 +275,10 @@ func _detonate(pos: Vector3, direct_target: Node) -> void:
 	if audio and audio.has_method("play_sfx"):
 		if not astra_id.is_empty():
 			audio.play_sfx(str(astra_data.get("sfx_id", "hit_impact")), randf_range(0.96, 1.04), -1.0)
-		elif direct_target != null:
+			audio.play_sfx("astra_impact_large" if aoe_radius >= 4.0 else "astra_impact_small", randf_range(0.95, 1.05), -5.0)
+		elif direct_target == null:
+			audio.play_sfx("arrow_ground", randf_range(0.92, 1.08), -4.0)
+		else:
 			audio.play_sfx("hit_impact", randf_range(0.94, 1.08), -2.0)
 
 	if vfx_spawner and vfx_spawner.has_method("spawn_impact"):

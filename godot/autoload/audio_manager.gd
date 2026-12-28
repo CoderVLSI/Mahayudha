@@ -35,6 +35,7 @@ var _players: Array[AudioStreamPlayer] = []
 var _next_player_idx: int = 0
 var _ambient_player: AudioStreamPlayer = null
 var _voice_player: AudioStreamPlayer = null
+var _heart_player: AudioStreamPlayer = null
 var _http_pool: Array[HTTPRequest] = []
 
 ## Canonical list of all procedural SFX IDs and their AI generation prompts.
@@ -43,6 +44,10 @@ const SFX_PROMPTS: Dictionary = {
 	"bow_release": "crisp heavy bowstring twang and wooden snap releasing a war arrow, punchy game sfx",
 	"arrow_whoosh": "high speed feathered arrow flying past with Doppler wind whoosh",
 	"hit_impact": "heavy arrow hitting armor with punchy thud and brief metallic ring",
+	"mace_swing": "huge heavy war mace swung hard through the air, deep whoosh, punchy game sfx",
+	"mace_hit": "massive iron mace smashing into armored body, deep crunching thud, punchy game sfx",
+	"mace_clang": "two heavy iron war maces colliding, loud ringing metal clang, game sfx",
+	"mace_slam": "giant mace smashing the earth, ground cracking, deep boom with falling debris",
 	"hit_shield": "sharp resonant brass shield deflection clang against arrow",
 	"astra_agneyastra": "roaring sacred fire pillar whoosh with blazing crackling flames, epic fantasy spell",
 	"astra_varunastra": "surging tidal water wave sweep with crystalline mystical chime, epic fantasy spell",
@@ -86,6 +91,10 @@ const SFX_DURATIONS: Dictionary = {
 	"arrow_whoosh": 0.35,
 	"hit_impact": 0.30,
 	"hit_shield": 0.40,
+	"mace_swing": 0.42,
+	"mace_hit": 0.5,
+	"mace_clang": 0.95,
+	"mace_slam": 1.1,
 	"astra_agneyastra": 1.35,
 	"astra_varunastra": 1.40,
 	"astra_nagastra": 1.35,
@@ -263,9 +272,27 @@ func start_ambient_wind() -> void:
 	if _ambient_player == null:
 		return
 	if _ambient_player.stream == null:
-		_ambient_player.stream = _generate_ambient_wind()
+		if ResourceLoader.exists("res://assets/audio/music/ambience_battlefield.ogg"):
+			var bed := load("res://assets/audio/music/ambience_battlefield.ogg") as AudioStreamOggVorbis
+			bed.loop = true
+			_ambient_player.stream = bed
+		else:
+			_ambient_player.stream = _generate_ambient_wind()
 	if not _ambient_player.playing:
 		_ambient_player.play()
+
+
+func set_heartbeat(on: bool) -> void:
+	if on and _heart_player == null:
+		var beat := (load("res://assets/audio/sfx/heartbeat_loop.wav") as AudioStreamWAV).duplicate() as AudioStreamWAV
+		beat.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		beat.loop_end = int(beat.get_length() * beat.mix_rate)
+		_heart_player = AudioStreamPlayer.new()
+		_heart_player.stream = beat
+		_heart_player.volume_db = -3.0
+		add_child(_heart_player)
+	if _heart_player and _heart_player.playing != on:
+		_heart_player.playing = on
 
 
 func stop_ambient_wind() -> void:
@@ -417,6 +444,12 @@ func _get_or_create_stream(id: String) -> AudioStream:
 			return disk_stream
 		if _should_try_api(id):
 			_request_api_sfx(id)
+
+	# Recorded sound shipped with the game; the synthesiser covers whatever is missing.
+	var path := "res://assets/audio/sfx/%s.wav" % id
+	if ResourceLoader.exists(path):
+		_cache[id] = load(path)
+		return _cache[id]
 
 	var proc_stream := _synthesize_sfx(id)
 	_cache[id] = proc_stream
@@ -672,6 +705,8 @@ func _synthesize_sfx(id: String) -> AudioStreamWAV:
 			return _gen_hit_impact()
 		"hit_shield":
 			return _gen_hit_shield()
+		"mace_swing", "mace_hit", "mace_clang", "mace_slam":
+			return _gen_mace(id)
 		"astra_agneyastra":
 			return _gen_astra_agneyastra()
 		"astra_varunastra":
@@ -704,6 +739,42 @@ func _synthesize_sfx(id: String) -> AudioStreamWAV:
 			if ASTRA_SYNTH.has(id):
 				return _gen_astra_layered(id)
 			return _gen_ui_click()
+
+
+## Weight for the maces: air, body, ringing iron and breaking earth from the same parts.
+func _gen_mace(id: String) -> AudioStreamWAV:
+	var dur: float = {"mace_swing": 0.42, "mace_hit": 0.5, "mace_clang": 0.95, "mace_slam": 1.1}[id]
+	var n: int = int(dur * SAMPLE_RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var rng := _rng_for(id)
+	var phase: float = 0.0
+	var lp: float = 0.0
+	var lp2: float = 0.0
+	for i in range(n):
+		var t := float(i) / float(SAMPLE_RATE)
+		var white := rng.randf_range(-1.0, 1.0)
+		var x := 0.0
+		if id == "mace_swing":
+			var swell := pow(sin(PI * clampf(t / dur, 0.0, 1.0)), 2.2)
+			lp = lerpf(lp, white, 0.03 + 0.10 * swell)
+			lp2 = lerpf(lp2, lp, 0.25)
+			x = lp2 * 2.6 * swell
+		else:
+			var deep: float = {"mace_hit": 62.0, "mace_clang": 90.0, "mace_slam": 41.0}[id]
+			phase += TAU * (deep + deep * 2.2 * exp(-t * 34.0)) / float(SAMPLE_RATE)
+			x = sin(phase) * exp(-t * {"mace_hit": 13.0, "mace_clang": 20.0, "mace_slam": 5.0}[id]) * 0.85
+			lp = lerpf(lp, white, 0.22 if id == "mace_hit" else 0.07)
+			x += white * exp(-t * 120.0) * 0.5
+			if id == "mace_clang":
+				for f in [[523.0, 5.0, 0.22], [1187.0, 6.0, 0.2], [1873.0, 8.0, 0.16], [2741.0, 11.0, 0.12], [3929.0, 16.0, 0.08]]:
+					x += sin(TAU * f[0] * t) * exp(-t * f[1]) * f[2]
+			elif id == "mace_hit":
+				x += lp * exp(-t * 22.0) * 0.9
+			else:
+				x += lp * exp(-t * 4.2) * (0.9 + 0.9 * maxf(0.0, sin(t * 61.0) * sin(t * 23.0)))
+		out[i] = clampf(x, -1.0, 1.0) * minf(1.0, (dur - t) * 40.0)
+	return _make_wav(out)
 
 
 func _gen_bow_draw() -> AudioStreamWAV:

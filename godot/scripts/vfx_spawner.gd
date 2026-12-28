@@ -175,6 +175,24 @@ static func _schedule_cleanup(node: Node, duration: float) -> void:
 	tw.tween_callback(node.queue_free)
 
 
+static var _dot: GradientTexture2D = null
+
+
+## Round soft particle; without it every spark and puff is a hard square.
+static func _soft_dot() -> GradientTexture2D:
+	if _dot == null:
+		_dot = GradientTexture2D.new()
+		_dot.width = 48
+		_dot.height = 48
+		_dot.fill = GradientTexture2D.FILL_RADIAL
+		_dot.fill_from = Vector2(0.5, 0.5)
+		_dot.fill_to = Vector2(1.0, 0.5)
+		_dot.gradient = Gradient.new()
+		_dot.gradient.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+		_dot.gradient.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.7), Color(1, 1, 1, 0)])
+	return _dot
+
+
 static func _make_spark_material(color: Color, additive: bool = true) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -185,6 +203,7 @@ static func _make_spark_material(color: Color, additive: bool = true) -> Standar
 	mat.emission_energy_multiplier = 1.15
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mat.vertex_color_use_as_albedo = true
+	mat.albedo_texture = _soft_dot()
 	if additive:
 		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	return mat
@@ -230,6 +249,60 @@ static func _spawn_cpu_burst(parent: Node3D, color: Color, amount: int, lifetime
 
 	parent.add_child(p)
 	return p
+
+
+static func spawn_sparks(parent: Node, at: Vector3, color: Color, amount: int, speed: float) -> void:
+	var root := _make_root(parent, "VFX_Sparks", at)
+	_spawn_cpu_burst(root, color, amount, 0.45, speed * 0.4, speed, 180.0, 0.16, Vector3(0, -12.0, 0))
+	_spawn_light_flash(root, color, 0.8, 3.5, 0.18)
+	_schedule_cleanup(root, 0.8)
+
+
+## Mace on earth: a ring of light racing outwards, dust and thrown stones.
+static func spawn_shockwave(parent: Node, at: Vector3, radius: float) -> void:
+	var root := _make_root(parent, "VFX_Shockwave", at)
+	var ring := MeshInstance3D.new()
+	var q := PlaneMesh.new()
+	q.size = Vector2(2, 2)
+	ring.mesh = q
+	ring.position.y = 0.05
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1.0, 0.80, 0.52, 0.75)
+	var g := GradientTexture2D.new()
+	g.fill = GradientTexture2D.FILL_RADIAL
+	g.fill_from = Vector2(0.5, 0.5)
+	g.fill_to = Vector2(1.0, 0.5)
+	g.width = 128
+	g.height = 128
+	g.gradient = Gradient.new()
+	g.gradient.offsets = PackedFloat32Array([0.55, 0.88, 1.0])
+	g.gradient.colors = PackedColorArray([Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0)])
+	m.albedo_texture = g
+	ring.material_override = m
+	root.add_child(ring)
+	ring.scale = Vector3.ONE * 0.3
+	var t := 0.32 + radius * 0.05
+	var tw := ring.create_tween().set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(radius, 1.0, radius), t).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(m, "albedo_color:a", 0.0, t).set_ease(Tween.EASE_IN)
+	var big := radius > 4.0
+	var dust := _spawn_cpu_burst(root, Color(0.55, 0.43, 0.30, 0.5), 34 if big else 14, 1.1, 1.5, 6.5 if big else 3.2, 85.0, 2.6 if big else 1.7, Vector3(0, -2.5, 0))
+	var dm := (dust.mesh as QuadMesh).material as StandardMaterial3D
+	dm.blend_mode = BaseMaterial3D.BLEND_MODE_MIX
+	dm.emission_enabled = false
+	dm.albedo_color = Color.WHITE
+	dust.color_ramp.set_color(0, Color(0.55, 0.43, 0.30, 0.5))
+	var stones := _spawn_cpu_burst(root, Color(0.95, 0.88, 0.78), 18 if big else 7, 0.9, 3.0, 8.5 if big else 5.0, 50.0, 1.0, Vector3(0, -16.0, 0))
+	var chip := BoxMesh.new()
+	chip.size = Vector3(0.09, 0.07, 0.08)
+	var cm := StandardMaterial3D.new()
+	cm.albedo_color = Color(0.36, 0.29, 0.21)
+	chip.material = cm
+	stones.mesh = chip
+	_schedule_cleanup(root, 1.6)
 
 
 ## Spawns an intricate glowing magic circle / arcane sigil flat on the battlefield ground.

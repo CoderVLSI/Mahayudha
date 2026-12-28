@@ -39,7 +39,7 @@ var _crosshair_tint_timer: float = 0.0
 var _sky_mood_timer: float = 0.0
 var _sky_mood_duration: float = 1.0
 var _sky_mood_tint: Color = Color.WHITE
-var _base_sun_color: Color = Color(1.0, 0.90, 0.74)
+var _base_sun_color: Color = Color(1.0, 0.88, 0.72)
 var _base_sun_energy: float = 1.15
 var _base_ambient_energy: float = 0.34
 
@@ -86,7 +86,7 @@ func _ready() -> void:
 			n.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_set_combat_input(true)
 	if hud and hud.has_method("show_feedback"):
-		hud.show_feedback("HOLD FIRE TO DRAW  -  RELEASE ON THE FLASH FOR A PERFECT SHOT" if hud.is_touch_mode() else "MOUSE TO AIM  -  HOLD LEFT BUTTON, RELEASE ON THE FLASH", Color(0.97, 0.92, 0.8), 4.5)
+		hud.show_feedback(_intro_hint(hud.is_touch_mode()), Color(0.97, 0.92, 0.8), 4.5)
 
 	match_active = true
 	match_ended = false
@@ -94,6 +94,15 @@ func _ready() -> void:
 		player_archer.match_active = true
 	if opponent_archer:
 		opponent_archer.match_active = true
+
+
+func _intro_hint(touch: bool) -> String:
+	return "HOLD FIRE TO DRAW  -  RELEASE ON THE FLASH FOR A PERFECT SHOT" if touch else "MOUSE TO AIM  -  HOLD LEFT BUTTON, RELEASE ON THE FLASH"
+
+
+func _stats_line() -> String:
+	var st: Dictionary = player_archer.stats
+	return "Arrows %d   Accuracy %d%%   Headshots %d\nPerfect shots %d   Evades %d   Damage %d" % [st["fired"], int(round(100.0 * st["hit"] / maxf(1.0, st["fired"]))), st["headshots"], st["perfect"], st["evaded"], int(st["damage"])]
 
 
 ## Combat captures the mouse on desktop; on touch it stops fingers from faking
@@ -112,6 +121,7 @@ func _set_combat_input(active: bool) -> void:
 
 
 func _exit_tree() -> void:
+	get_node("/root/AudioManager").set_heartbeat(false)
 	if get_tree():
 		get_tree().paused = false
 	Input.emulate_mouse_from_touch = true
@@ -146,6 +156,7 @@ func _setup_environment() -> void:
 		if sh:
 			var smat := ShaderMaterial.new()
 			smat.shader = sh
+			smat.set_shader_parameter("panorama", load("res://assets/textures/sky/sky_battlefield.jpg"))
 			sky_material = smat
 			sky.sky_material = smat
 	if sky_material == null:
@@ -164,8 +175,9 @@ func _setup_environment() -> void:
 	env.ambient_light_color = Color(0.42, 0.48, 0.58)
 	env.ambient_light_energy = _base_ambient_energy
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.58, 0.62, 0.68)
-	env.fog_density = 0.0095
+	env.fog_light_color = Color(0.66, 0.56, 0.47)
+	env.fog_density = 0.0042
+	env.fog_sky_affect = 0.0
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 0.85
 	env.glow_enabled = true
@@ -183,7 +195,13 @@ func _setup_environment() -> void:
 	sun_light.rotation_degrees = Vector3(-30.0, 42.0, 0.0)
 	sun_light.shadow_enabled = true
 	sun_light.shadow_opacity = 0.72
+	sun_light.directional_shadow_max_distance = 60.0
 	add_child(sun_light)
+	# Put the photographed sunset under the real sun.
+	if sky_material is ShaderMaterial:
+		var to_sun := sun_light.basis.z
+		(sky_material as ShaderMaterial).set_shader_parameter("sun_dir", to_sun)
+		(sky_material as ShaderMaterial).set_shader_parameter("panorama_turn", 0.5999 - (atan2(to_sun.x, -to_sun.z) / TAU + 0.5))
 
 
 func _setup_battlefield_ground() -> void:
@@ -202,57 +220,9 @@ func _setup_battlefield_ground() -> void:
 
 	var plain := MeshInstance3D.new()
 	var plane_mesh := PlaneMesh.new()
-	plane_mesh.size = Vector2(260.0, 260.0)
+	plane_mesh.size = Vector2(300.0, 300.0)
 	plain.mesh = plane_mesh
-	var pmat := StandardMaterial3D.new()
-	pmat.roughness = 0.92
-	pmat.metallic = 0.0
-	pmat.uv1_scale = Vector3(14.0, 14.0, 1.0)
-
-	# Procedural earthy ochre + olive-green grass albedo noise texture
-	var albedo_noise := FastNoiseLite.new()
-	albedo_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	albedo_noise.seed = 108
-	albedo_noise.frequency = 0.025
-	albedo_noise.fractal_octaves = 4
-
-	var grass_grad := Gradient.new()
-	grass_grad.offsets = PackedFloat32Array([0.0, 0.34, 0.56, 0.78, 1.0])
-	grass_grad.colors = PackedColorArray([
-		Color(0.28, 0.21, 0.12),  # Deep trampled earth
-		Color(0.42, 0.31, 0.18),  # Warm ochre dirt
-		Color(0.38, 0.34, 0.18),  # Dry dusty straw
-		Color(0.27, 0.31, 0.16),  # Olive-green dry grass patch
-		Color(0.21, 0.26, 0.13),  # Darker scrub grass
-	])
-
-	var albedo_tex := NoiseTexture2D.new()
-	albedo_tex.width = 256
-	albedo_tex.height = 256
-	albedo_tex.seamless = true
-	albedo_tex.noise = albedo_noise
-	albedo_tex.color_ramp = grass_grad
-	pmat.albedo_texture = albedo_tex
-
-	# Subtle bump/normal map for dusty grit & wheel ruts
-	var bump_noise := FastNoiseLite.new()
-	bump_noise.noise_type = FastNoiseLite.TYPE_PERLIN
-	bump_noise.seed = 314
-	bump_noise.frequency = 0.08
-	bump_noise.fractal_octaves = 3
-
-	var normal_tex := NoiseTexture2D.new()
-	normal_tex.width = 256
-	normal_tex.height = 256
-	normal_tex.seamless = true
-	normal_tex.as_normal_map = true
-	normal_tex.bump_strength = 4.5
-	normal_tex.noise = bump_noise
-	pmat.normal_enabled = true
-	pmat.normal_texture = normal_tex
-	pmat.normal_scale = 0.65
-
-	plain.material_override = pmat
+	plain.material_override = Battlefield.ground_material(_clearing())
 	ground_body.add_child(plain)
 	add_child(ground_body)
 
@@ -262,83 +232,25 @@ func _setup_battlefield_ground() -> void:
 	tmesh.inner_radius = 33.8
 	tmesh.outer_radius = 34.45
 	ring.mesh = tmesh
-	ring.position = Vector3(0, 0.04, 0)
+	ring.position = Vector3(0, 0.0, 0)
+	ring.scale.y = 0.16
 	var rmat := StandardMaterial3D.new()
 	rmat.albedo_color = Color(0.56, 0.42, 0.18)
-	rmat.metallic = 0.55
-	rmat.roughness = 0.48
+	rmat.metallic = 0.1
+	rmat.roughness = 0.95
+	rmat.metallic_specular = 0.1
 	rmat.emission_enabled = true
 	rmat.emission = Color(0.42, 0.30, 0.10)
 	rmat.emission_energy_multiplier = 0.15
 	ring.material_override = rmat
 	add_child(ring)
 
-	# Rugged layered Kurukshetra mountain ridges in atmospheric slate-blue haze
-	var mtn_root := Node3D.new()
-	mtn_root.name = "MountainRidges"
-	add_child(mtn_root)
-	var ridge_path := "res://assets/models/mountain_ridge.glb"
-	var has_ridge_glb := ResourceLoader.exists(ridge_path)
-	var mtn_mat := StandardMaterial3D.new()
-	mtn_mat.albedo_color = Color(0.32, 0.36, 0.42)
-	mtn_mat.roughness = 0.96
-	mtn_mat.metallic = 0.0
-
-	for i in range(12):
-		var angle: float = float(i) * (TAU / 12.0)
-		var dist: float = 112.0 + sin(float(i) * 2.3) * 12.0
-		var ridge: Node3D = null
-		if has_ridge_glb:
-			var packed := load(ridge_path) as PackedScene
-			if packed:
-				ridge = packed.instantiate() as Node3D
-		if ridge == null:
-			ridge = _build_procedural_ridge(i, mtn_mat)
-		ridge.position = Vector3(cos(angle) * dist, -0.5, sin(angle) * dist)
-		ridge.rotation.y = -angle + PI * 0.5
-		var s: float = 1.0 + float(i % 3) * 0.22
-		ridge.scale = Vector3(s * 1.45, s * (0.9 + float((i * 5) % 4) * 0.14), s * 1.1)
-		mtn_root.add_child(ridge)
+	add_child(Battlefield.mountains())
 
 
-func _build_procedural_ridge(seed_idx: int, mat: Material) -> Node3D:
-	# Multi-peak jagged ridge fallback so mountains never look like smooth cones
-	var root := Node3D.new()
-	root.name = "FallbackRidge_%d" % seed_idx
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var cols: int = 12
-	var rows: int = 5
-	var width: float = 68.0
-	var depth: float = 30.0
-	var grid: Array = []
-	for z in range(rows):
-		var row: Array = []
-		var tz: float = float(z) / float(rows - 1)
-		var ridge_env: float = sin(tz * PI)
-		for x in range(cols):
-			var tx: float = float(x) / float(cols - 1)
-			var edge_env: float = sin(tx * PI)
-			var h_wave: float = abs(sin(tx * 9.5 + float(seed_idx) * 1.7)) * 0.65 + abs(cos(tx * 17.0 + float(z) * 2.1)) * 0.35
-			var y: float = ridge_env * edge_env * (14.0 + h_wave * 22.0)
-			if z == 0 or z == rows - 1:
-				y = -1.5
-			row.append(Vector3((tx - 0.5) * width, y, (tz - 0.5) * depth))
-		grid.append(row)
-	for z in range(rows - 1):
-		for x in range(cols - 1):
-			var a: Vector3 = grid[z][x]
-			var b: Vector3 = grid[z][x + 1]
-			var c: Vector3 = grid[z + 1][x]
-			var d: Vector3 = grid[z + 1][x + 1]
-			st.add_vertex(a); st.add_vertex(b); st.add_vertex(c)
-			st.add_vertex(b); st.add_vertex(d); st.add_vertex(c)
-	st.generate_normals()
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = mat
-	root.add_child(mi)
-	return root
+## Bare trampled earth inside this radius.
+func _clearing() -> float:
+	return 7.0
 
 
 func _setup_battlefield_props() -> void:
@@ -361,10 +273,19 @@ func _setup_battlefield_props() -> void:
 		["banner_blue", Vector3(-20.0, 0.0, 29.0), 10.0, 1.1],
 		["banner_red", Vector3(26.0, 0.0, -24.0), -160.0, 1.2],
 		["banner_red", Vector3(20.0, 0.0, -29.0), -170.0, 1.1],
-		["battle_rock", Vector3(-35.0, 0.0, 0.0), 40.0, 1.3],
-		["battle_rock", Vector3(36.0, 0.0, 2.0), 110.0, 1.4],
-		["battle_rock", Vector3(0.0, 0.0, -40.0), 75.0, 1.6],
-		["battle_rock", Vector3(2.0, 0.0, 41.0), 15.0, 1.25],
+		["env_rock_b", Vector3(-37.0, -0.3, 0.0), 40.0, 0.8],
+		["env_rock_a", Vector3(-35.0, -0.1, 5.5), 10.0, 1.2],
+		["env_rock_b", Vector3(38.0, -0.3, 2.0), 110.0, 0.9],
+		["env_rock_a", Vector3(-6.0, -0.1, -41.0), 75.0, 1.7],
+		["env_rock_a", Vector3(8.0, -0.1, 42.0), 15.0, 1.5],
+		["env_rock_b", Vector3(-58.0, -1.0, -48.0), 200.0, 2.2],
+		["env_rock_b", Vector3(56.0, -1.0, 48.0), 30.0, 2.0],
+		["env_rock_c", Vector3(-14.0, 0.0, 33.0), 0.0, 1.3],
+		["env_rock_c", Vector3(17.0, 0.0, -36.0), 90.0, 1.4],
+		["env_rock_c", Vector3(33.0, 0.0, 9.0), 200.0, 1.2],
+		["env_rock_c", Vector3(-31.0, 0.0, -6.0), 300.0, 1.1],
+		["env_dead_tree", Vector3(-24.0, 0.0, -34.0), 25.0, 0.13],
+		["env_dead_tree", Vector3(30.0, 0.0, 34.0), -50.0, 0.12],
 	]
 
 	for entry in placements:
@@ -377,52 +298,16 @@ func _setup_battlefield_props() -> void:
 		prop_node.rotation_degrees.y = rot_y
 		prop_node.scale = Vector3(scl, scl, scl)
 		props_root.add_child(prop_node)
+		Battlefield.dress(prop_node)
 
 	# Dark billowing smoke plumes over distant burning chariots
 	if vfx_spawner and vfx_spawner.has_method("spawn_smoke_plume"):
 		vfx_spawner.spawn_smoke_plume(props_root, Vector3(-28.0, 0.8, -14.0), true, 300.0, 1.15)
 		vfx_spawner.spawn_smoke_plume(props_root, Vector3(29.0, 0.8, 15.0), true, 300.0, 1.05)
 
-	# Scatter dry olive/ochre grass tufts across Kurukshetra
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 2026
-	var grass_mat := StandardMaterial3D.new()
-	grass_mat.albedo_color = Color(0.28, 0.30, 0.14)
-	grass_mat.roughness = 0.94
-	grass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var blade_mesh := BoxMesh.new()
-	blade_mesh.size = Vector3(0.14, 0.55, 0.04)
-	for i in range(48):
-		var a: float = rng.randf_range(0.0, TAU)
-		var r: float = rng.randf_range(8.0, 44.0)
-		var tuft := Node3D.new()
-		tuft.position = Vector3(cos(a) * r, 0.0, sin(a) * r)
-		for b in range(3):
-			var mi := MeshInstance3D.new()
-			mi.mesh = blade_mesh
-			mi.material_override = grass_mat
-			mi.position = Vector3(rng.randf_range(-0.18, 0.18), 0.22, rng.randf_range(-0.18, 0.18))
-			mi.rotation_degrees = Vector3(rng.randf_range(-18, 18), float(b) * 58.0 + rng.randf_range(-12, 12), rng.randf_range(-15, 15))
-			tuft.add_child(mi)
-		props_root.add_child(tuft)
-
-	# Scatter fallen war arrows planted in the battlefield dirt
-	var shaft_mat := StandardMaterial3D.new()
-	shaft_mat.albedo_color = Color(0.32, 0.22, 0.12)
-	shaft_mat.roughness = 0.85
-	var stuck_mesh := CylinderMesh.new()
-	stuck_mesh.top_radius = 0.018
-	stuck_mesh.bottom_radius = 0.018
-	stuck_mesh.height = 1.15
-	for i in range(18):
-		var a: float = rng.randf_range(0.0, TAU)
-		var r: float = rng.randf_range(6.0, 29.0)
-		var arr := MeshInstance3D.new()
-		arr.mesh = stuck_mesh
-		arr.material_override = shaft_mat
-		arr.position = Vector3(cos(a) * r, 0.42, sin(a) * r)
-		arr.rotation_degrees = Vector3(rng.randf_range(-28, 28), rng.randf_range(0, 360), rng.randf_range(-28, 28))
-		props_root.add_child(arr)
+	props_root.add_child(Battlefield.grass(1500, _clearing(), 62.0))
+	props_root.add_child(Battlefield.planted_arrows("arjuna", 14, 5.0, 30.0, 4))
+	props_root.add_child(Battlefield.planted_arrows("karna", 14, 5.0, 30.0, 9))
 
 
 func _instantiate_prop(model_name: String) -> Node3D:
@@ -570,6 +455,11 @@ func _spawn_archers() -> void:
 	player_archer.opponent_node = opponent_archer
 	opponent_archer.opponent_node = player_archer
 
+	# Each hero's own chariot waits behind them, off the line of fire.
+	for pair in [[player_archer, 0.30], [opponent_archer, 0.30]]:
+		var home: Vector3 = pair[0].global_position
+		_park_chariot(pair[0].character_id, home.normalized().rotated(Vector3.UP, pair[1]) * 26.0)
+
 	player_archer.stats_changed.connect(_on_player_stats_changed)
 	opponent_archer.stats_changed.connect(_on_opponent_stats_changed)
 	player_archer.astra_cooldown_changed.connect(_on_player_astra_cooldown)
@@ -583,6 +473,18 @@ func _spawn_archers() -> void:
 	opponent_archer.took_damage.connect(_on_opponent_took_damage)
 	player_archer.defeated.connect(_on_archer_defeated)
 	opponent_archer.defeated.connect(_on_archer_defeated)
+
+
+func _park_chariot(hero: String, at: Vector3) -> void:
+	var c := WarChariot.new()
+	if not c.setup(hero):
+		c.free()
+		return
+	add_child(c)
+	c.position = at
+	# Three-quarter view towards the middle of the field, so crest and horses both read.
+	c.rotation.y = atan2(-at.x, -at.z) + 0.75
+	c.add_to_group("chariots")
 
 
 func _setup_hud() -> void:
@@ -673,6 +575,7 @@ func _connect_network_signals() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_heartbeat()
 	if Input.is_action_just_pressed("pause"):
 		_toggle_pause()
 
@@ -918,6 +821,13 @@ func _on_archer_defeated(archer: Node) -> void:
 	_end_match("player" if player_won else "opponent")
 
 
+## A heartbeat under everything while the player is close to falling.
+func _update_heartbeat() -> void:
+	var audio := get_node_or_null("/root/AudioManager")
+	if audio and player_archer:
+		audio.set_heartbeat(match_active and not is_paused and player_archer.hp > 0.0 and player_archer.hp < player_archer.max_hp * 0.25)
+
+
 func _resolve_timeout_winner() -> void:
 	if match_ended:
 		return
@@ -948,7 +858,7 @@ func _end_match(winner: String) -> void:
 	if audio and audio.has_method("play_sfx"):
 		audio.play_sfx("conch_victory" if winner == "player" else "conch_defeat", 1.0, 0.0)
 	if audio and audio.has_method("play_narrator"):
-		var cue: String = "victory" if winner == "player" else "defeat"
+		var cue: String = {"player": "victory", "draw": "draw"}.get(winner, "defeat")
 		get_tree().create_timer(0.75).timeout.connect(func():
 			if is_instance_valid(self):
 				var a := get_node_or_null("/root/AudioManager")
@@ -965,8 +875,7 @@ func _end_match(winner: String) -> void:
 		var is_victory: bool = (winner == "player")
 		var w_name: String = player_archer.display_name if is_victory else (opponent_archer.display_name if winner == "opponent" else "Draw")
 		var subtitle: String = "%s vs %s" % [player_archer.display_name, opponent_archer.display_name]
-		var st: Dictionary = player_archer.stats
-		subtitle += "\nArrows %d   Accuracy %d%%   Headshots %d\nPerfect shots %d   Evades %d   Damage %d" % [st["fired"], int(round(100.0 * st["hit"] / maxf(1.0, st["fired"]))), st["headshots"], st["perfect"], st["evaded"], int(st["damage"])]
+		subtitle += "\n" + _stats_line()
 		# Let the killing blow and victory pose land before the card covers them.
 		get_tree().create_timer(1.6).timeout.connect(func() -> void:
 			if is_instance_valid(self) and is_instance_valid(hud):

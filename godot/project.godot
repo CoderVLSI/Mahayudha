@@ -17,6 +17,7 @@ config/features=PackedStringArray("4.3", "GL Compatibility")
 
 [autoload]
 
+UiFonts="*res://autoload/ui_fonts.gd"
 GameState="*res://autoload/game_state.gd"
 AudioManager="*res://autoload/audio_manager.gd"
 NetworkClient="*res://autoload/network_client.gd"

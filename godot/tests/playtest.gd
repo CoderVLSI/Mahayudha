@@ -54,19 +54,20 @@ func look(rel: Vector2) -> void:
 	Input.parse_input_event(e)
 
 
+# Raw events are in window pixels; the headless window is only 64 px wide.
 func touch(i: int, down: bool, pos: Vector2) -> void:
 	var e := InputEventScreenTouch.new()
 	e.index = i
 	e.pressed = down
-	e.position = pos
+	e.position = root.get_final_transform() * pos
 	Input.parse_input_event(e)
 
 
 func drag(i: int, pos: Vector2, rel: Vector2) -> void:
 	var e := InputEventScreenDrag.new()
 	e.index = i
-	e.position = pos
-	e.relative = rel
+	e.position = root.get_final_transform() * pos
+	e.relative = root.get_final_transform().basis_xform(rel)
 	Input.parse_input_event(e)
 
 
@@ -212,8 +213,15 @@ func controls() -> void:
 		look(Vector2(0, -1))
 		await physics_frame
 	var hs: int = p.stats["headshots"]
-	await shot(1.0)
-	ok(p.stats["headshots"] == hs + 1, "aiming at the head scores a headshot")
+	var aim_y: float = p.aim_world_point.y
+	var at := [0.0]
+	var watch := func(n: Node) -> void:
+		if n.has_signal("hit_target"):
+			n.hit_target.connect(func(_t, _d, _i, pos): at[0] = pos.y)
+	node_added.connect(watch)
+	var dealt: float = await shot(1.0)
+	node_added.disconnect(watch)
+	ok(p.stats["headshots"] == hs + 1, "aiming at the head scores a headshot", "aim %.2f m -> %.2f m, hit at %.2f m, %d dmg" % [aim_y, p.aim_world_point.y, at[0], dealt])
 	fresh()
 	for d in [[KEY_W, "forward"], [KEY_S, "back"], [KEY_A, "left"], [KEY_D, "right"]]:
 		fresh()

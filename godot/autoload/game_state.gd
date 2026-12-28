@@ -15,6 +15,23 @@ const CHARACTER_ORDER: Array[String] = [
 	"ashwatthama",
 ]
 
+## Mace duel heroes: a separate roster, so they never appear in the archery screens.
+const MACE_ORDER: Array[String] = ["bhima", "duryodhana"]
+const MACE_FIGHTERS: Dictionary = {
+	"bhima": {
+		"name": "Bhima", "title": "Son of the Wind", "faction": "Pandava",
+		"lore": "The strongest of the Pandavas. Hits harder, takes more, and shakes the earth.",
+		"max_hp": 1800.0, "power": 1.1, "tempo": 0.96, "move_speed": 5.6, "special": "quake", "special_name": "EARTHQUAKE",
+		"color": Color(1.0, 0.62, 0.16),
+	},
+	"duryodhana": {
+		"name": "Duryodhana", "title": "Prince of Hastinapura", "faction": "Kaurava",
+		"lore": "Master of the mace. Faster and cleaner, with a body as hard as diamond, except for the thighs.",
+		"max_hp": 1660.0, "power": 1.0, "tempo": 1.06, "move_speed": 6.0, "special": "vajra", "special_name": "DIAMOND BODY",
+		"color": Color(0.72, 0.36, 1.0),
+	},
+}
+
 const ASTRA_ORDER: Array[String] = [
 	"agneyastra",
 	"varunastra",
@@ -727,6 +744,8 @@ var selected_astras: Array[String] = [
 	"brahmastra",
 ]
 var game_mode: String = "solo_ai"  # "solo_ai" | "multiplayer"
+var mace_hero: String = "bhima"
+var mace_difficulty: int = 1  # 0 easy, 1 normal, 2 hard
 var match_duration: float = DEFAULT_MATCH_DURATION
 var winner_id: String = ""  # "player", "opponent", "draw", or ""
 var player_name: String = "Arjuna"

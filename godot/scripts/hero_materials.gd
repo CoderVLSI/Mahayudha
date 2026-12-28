@@ -4,7 +4,9 @@ extends RefCounted
 ## quiver looks are built here; plain metals and gems keep their GLB values.
 
 const TEX := "res://assets/textures/heroes/"
-const HEROES := ["arjuna", "karna", "bhishmacharya", "dronacharya", "kripacharya", "ashwatthama"]
+const HEROES := ["arjuna", "karna", "bhishmacharya", "dronacharya", "kripacharya", "ashwatthama", "bhima", "duryodhana"]
+## Stand-ins borrow these texture sets; only their body colour map is their own.
+const BORROWS := {"bhima": "ashwatthama", "duryodhana": "karna"}
 ## Albedo multipliers. Bhishma's near-white outfit is held back so sunlight does not clip it.
 const BODY_TINT := {"bhishmacharya": Color(0.66, 0.67, 0.70)}
 const FACE_TINT := {"bhishmacharya": Color(0.80, 0.79, 0.79), "dronacharya": Color(0.90, 0.89, 0.88)}
@@ -54,17 +56,18 @@ static func build(hero: String) -> Dictionary:
 
 static func _build(hero: String) -> Dictionary:
 	var out := {}
-	var body := _textured(hero + "_body", hero + "_body_n", BODY_TINT.get(hero, Color.WHITE))
+	var from: String = hero if ResourceLoader.exists(TEX + hero + "_face.jpg") else BORROWS.get(hero, hero)
+	var body := _textured(hero + "_body", from + "_body_n", BODY_TINT.get(hero, Color.WHITE))
 	body.normal_scale = 0.9
 	body.metallic = 1.0
 	body.metallic_specular = 0.42
-	var orm := tex(hero + "_body_orm")
+	var orm := tex(from + "_body_orm")
 	body.metallic_texture = orm
 	body.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
 	body.roughness_texture = orm
 	body.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 	out["w_body"] = body
-	var face := _textured(hero + "_face", "", FACE_TINT.get(hero, Color.WHITE), 0.61)
+	var face := _textured(from + "_face", "", FACE_TINT.get(hero, Color.WHITE), 0.61)
 	face.metallic_specular = 0.42
 	out["w_face"] = face
 	for k in FLASHING:

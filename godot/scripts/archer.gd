@@ -112,6 +112,7 @@ var aim_assist_lead: float = 0.45
 var aim_pitch_rad: float = 0.0
 var last_hit_was_crit: bool = false
 var last_hit_was_headshot: bool = false
+var _stride: float = 0.0
 
 # Procedural combat animation state
 var _anim_time: float = 0.0
@@ -679,6 +680,13 @@ func _clamp_to_arena() -> void:
 		global_position.z = flat.y
 	if global_position.y < 0.0:
 		global_position.y = 0.0
+	for c: WarChariot in get_tree().get_nodes_in_group("chariots"):
+		var gap := global_position - c.centre()
+		gap.y = 0.0
+		if gap.length() < WarChariot.RADIUS:
+			var out := c.centre() + gap.normalized() * WarChariot.RADIUS
+			global_position.x = out.x
+			global_position.z = out.z
 
 
 func get_draw_ratio() -> float:
@@ -723,6 +731,7 @@ func trigger_draw_release() -> void:
 	if perfect:
 		stats["perfect"] += 1
 		perfect_shot.emit(self)
+		_play_sfx("perfect_shot", 1.0, -3.0)
 	if perfect:
 		power = 1.5  # above the normal maximum, so remote peers know it was perfect
 	_spawn_projectile(origin, aim_dir, power, "", perfect)
@@ -753,7 +762,7 @@ func trigger_reload() -> void:
 	reload_timer = RELOAD_TIME
 	if _rig:
 		_rig.reload(RELOAD_TIME)
-	_play_sfx("ui_click", 0.9, -4.0)
+	_play_sfx("reload", 1.0, -3.0 if is_player else -10.0)
 
 
 func start_dodge(dir: Vector3) -> void:
@@ -762,6 +771,7 @@ func start_dodge(dir: Vector3) -> void:
 	dodge_dir = dir.normalized() if dir.length_squared() > 0.01 else -global_transform.basis.z
 	cancel_draw()
 	is_dodging = true
+	_play_sfx("dodge_roll", randf_range(0.95, 1.05), -4.0)
 	dodge_timer = DODGE_DURATION
 	dodge_cooldown = DODGE_COOLDOWN
 	_dodge_roll_progress = 0.0
@@ -845,6 +855,7 @@ func trigger_jump() -> void:
 	velocity.y = JUMP_SPEED
 	if _rig:
 		_rig.fire("jump")
+	_play_sfx("jump", 1.0, -5.0)
 
 
 func _can_act() -> bool:
@@ -1029,6 +1040,7 @@ func apply_hit(raw_damage: float, astra_id: String, astra_data: Dictionary, hit_
 	last_hit_was_headshot = astra_id.is_empty() and hit_pos.y - global_position.y > 1.56
 	if last_hit_was_headshot:
 		final_damage *= 1.5
+		_play_sfx("hit_headshot", 1.0, 0.0)
 	if is_instance_valid(attacker) and attacker.get("stats") is Dictionary:
 		attacker.stats["damage"] += final_damage
 		if astra_id.is_empty():
@@ -1083,6 +1095,7 @@ func _die(_source_astra_id: String) -> void:
 		return
 	is_dead = true
 	hp = 0.0
+	_play_sfx("death_fall", 1.0, 0.0)
 	cancel_draw()
 	_emit_stats()
 	if is_player:
@@ -1179,7 +1192,13 @@ func _update_procedural_animation(delta: float) -> void:
 		_land_squash_timer = 0.22
 		if _rig and not is_dead:
 			_rig.fire("land")
+			_play_sfx("land", 1.0, -5.0)
 	_was_on_floor = on_floor_now
+	if on_floor_now and not is_dodging and not is_dead:
+		_stride += Vector2(velocity.x, velocity.z).length() * delta
+		if _stride > 1.5:
+			_stride = 0.0
+			_play_sfx("footstep_%d" % randi_range(1, 4), randf_range(0.92, 1.08), -7.0 if is_player else -14.0)
 
 	# Decay one-shot pose timers
 	if _recoil_timer > 0.0:

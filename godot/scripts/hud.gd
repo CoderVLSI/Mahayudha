@@ -383,6 +383,10 @@ var _result_card: PanelContainer
 # Mobile touch controls
 var _mobile_controls: Control
 var _joystick: _VirtualJoystick
+var _astra_bar: Control
+var _bow_cluster: Control
+var _pause_help: Label
+var _melee_buttons: Dictionary = {}
 var _fire_charge_ring: _HoldChargeRing
 var _aim_touch_index: int = -1
 var _button_touches: Dictionary = {}
@@ -673,6 +677,7 @@ func _build_bottom_right_bar() -> void:
 	br_vb.offset_top = -(SAFE_PAD_Y + 120.0)
 	br_vb.offset_right = -SAFE_PAD_X
 	br_vb.offset_bottom = -SAFE_PAD_Y
+	_astra_bar = br_vb
 	br_vb.alignment = BoxContainer.ALIGNMENT_END
 	br_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	br_vb.add_theme_constant_override("separation", 8)
@@ -850,6 +855,7 @@ func _build_mobile_controls() -> void:
 	cluster.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cluster.add_theme_constant_override("separation", 12)
 	_mobile_controls.add_child(cluster)
+	_bow_cluster = cluster
 
 	# Secondary vertical pill: JUMP (top) + DODGE (bottom)
 	var sec_col := VBoxContainer.new()
@@ -1158,6 +1164,59 @@ func notify_hit_confirm(is_crit: bool = false) -> void:
 		_reticle.trigger_hit(is_crit)
 
 
+## Swap the archery controls for the mace duel's. `specs`: [id, label, offset from the
+## bottom-right corner to the button centre, diameter, border colour, on_down, on_up].
+func set_melee_mode(specs: Array, help: String) -> void:
+	_astra_bar.visible = false
+	_bow_cluster.visible = false
+	_reticle.queue_free()
+	_reticle = null
+	_pause_help.text = help
+	for s in specs:
+		var d: float = s[3]
+		var at: Vector2 = s[2]
+		var b := Button.new()
+		b.text = s[1]
+		b.focus_mode = Control.FOCUS_NONE
+		b.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		b.offset_left = -at.x - d * 0.5
+		b.offset_right = -at.x + d * 0.5
+		b.offset_top = -at.y - d * 0.5
+		b.offset_bottom = -at.y + d * 0.5
+		var col: Color = s[4]
+		for st in [["normal", 0.16, 0.86], ["hover", 0.2, 0.9], ["pressed", 0.42, 0.96], ["disabled", 0.05, 0.7]]:
+			b.add_theme_stylebox_override(st[0], _make_panel_style(Color(col.r * st[1], col.g * st[1], col.b * st[1], st[2]), col if st[0] != "disabled" else col.darkened(0.55), 3, int(d * 0.5), 4, 4))
+		b.add_theme_color_override("font_color", IVORY)
+		b.add_theme_font_size_override("font_size", 17 if d > 100.0 else 13)
+		var ring := _HoldChargeRing.new()
+		ring.set_anchors_preset(Control.PRESET_FULL_RECT)
+		ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(ring)
+		var down: Callable = s[5]
+		var up: Callable = s[6]
+		b.button_down.connect(down)
+		if up.is_valid():
+			b.button_up.connect(up)
+		_bind_touch(b, down, up)
+		# The special is worth seeing on every platform; the rest are touch only.
+		if s[0] == "special":
+			add_child(b)
+			move_child(b, 1)
+		else:
+			_mobile_controls.add_child(b)
+		_melee_buttons[s[0]] = {"button": b, "ring": ring}
+
+
+## ratio 1 = ready.
+func set_melee_ready(id: String, ratio: float) -> void:
+	var e: Dictionary = _melee_buttons[id]
+	var ring: _HoldChargeRing = e["ring"]
+	if absf(ring.charge - ratio) > 0.004 or (ratio >= 1.0) != (ring.charge >= 1.0):
+		ring.charge = ratio
+		ring.queue_redraw()
+		(e["button"] as Button).modulate.a = 1.0 if ratio >= 1.0 else 0.62
+
+
 func set_mobile_controls_visible(visible_flag: bool) -> void:
 	if _mobile_controls != null:
 		_mobile_controls.visible = visible_flag
@@ -1220,6 +1279,7 @@ func _build_battle_feedback() -> void:
 	move_child(_vignette, 0)
 
 	_feedback_lbl = Label.new()
+	_feedback_lbl.add_theme_font_override("font", ThemeDB.fallback_font)
 	_feedback_lbl.set_anchors_preset(Control.PRESET_CENTER)
 	_feedback_lbl.offset_left = -260.0
 	_feedback_lbl.offset_right = 260.0
@@ -1290,6 +1350,7 @@ func _build_pause_overlay() -> void:
 	title.add_theme_color_override("font_color", GOLD_BRIGHT)
 	vb.add_child(title)
 	var help := Label.new()
+	_pause_help = help
 	help.text = "Mouse  aim        Left button / Space  hold to draw, release to loose\nW A S D  move        Q / Ctrl  dodge        Shift  jump\n1 - 5  astras        R  reload / ultimate        Esc  pause"
 	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	help.add_theme_font_size_override("font_size", 15)

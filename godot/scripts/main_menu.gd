@@ -164,7 +164,7 @@ func _build_ui() -> void:
 	center_vbox.offset_right = -40
 	center_vbox.offset_bottom = -28
 	center_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	center_vbox.add_theme_constant_override("separation", 14)
+	center_vbox.add_theme_constant_override("separation", 9)
 	add_child(center_vbox)
 
 	# Epic Mahayudha title emblem
@@ -177,7 +177,7 @@ func _build_ui() -> void:
 	if logo_tex != null:
 		var logo_rect := TextureRect.new()
 		logo_rect.texture = logo_tex
-		logo_rect.custom_minimum_size = Vector2(360, 155)
+		logo_rect.custom_minimum_size = Vector2(360, 128)
 		logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		logo_rect.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -225,12 +225,19 @@ func _build_ui() -> void:
 	center_vbox.add_child(menu_panel)
 
 	var btn_col := VBoxContainer.new()
-	btn_col.add_theme_constant_override("separation", 10)
+	btn_col.add_theme_constant_override("separation", 7)
 	menu_panel.add_child(btn_col)
 
 	var play_btn := _make_epic_button("PLAY (SOLO DUEL)", true)
 	play_btn.pressed.connect(_on_play_solo_pressed)
 	btn_col.add_child(play_btn)
+
+	var mace_btn := _make_epic_button("MACE DUEL (BHIMA VS DURYODHANA)", true)
+	mace_btn.pressed.connect(func() -> void:
+		_play_sfx("ui_select")
+		add_child(MaceSelect.new())
+	)
+	btn_col.add_child(mace_btn)
 
 	var chars_btn := _make_epic_button("CHARACTERS", false)
 	chars_btn.pressed.connect(_on_characters_pressed)
