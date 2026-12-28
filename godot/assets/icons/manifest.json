@@ -41,6 +41,14 @@
       "source": "generate_image"
     },
     {
+      "file": "portrait_ashwatthama.png",
+      "category": "portrait",
+      "width": 512,
+      "height": 512,
+      "bytes": 436682,
+      "source": "user_provided"
+    },
+    {
       "file": "astra_agneyastra.png",
       "category": "astra",
       "width": 512,
@@ -119,6 +127,70 @@
       "height": 512,
       "bytes": 105064,
       "source": "procedural_fallback_quota"
+    },
+    {
+      "file": "astra_vayavyastra.png",
+      "category": "astra",
+      "width": 512,
+      "height": 512,
+      "bytes": 179744,
+      "source": "procedural_placeholder"
+    },
+    {
+      "file": "astra_garudastra.png",
+      "category": "astra",
+      "width": 512,
+      "height": 512,
+      "bytes": 131308,
+      "source": "procedural_placeholder"
+    },
+    {
+      "file": "astra_suryastra.png",
+      "category": "astra",
+      "width": 512,
+      "height": 512,
+      "bytes": 145898,
+      "source": "procedural_placeholder"
+    },
+    {
+      "file": "astra_parvatastra.png",
+      "category": "astra",
+      "width": 512,
+      "height": 512,
+      "bytes": 133809,
+      "source": "procedural_placeholder"
+    },
+    {
+      "file": "astra_sammohanastra.png",
+      "category": "astra",
+      "width": 512,
+      "height": 512,
+      "bytes": 131770,
+      "source": "procedural_placeholder"
+    },
+    {
+      "file": "astra_bhargavastra.png",
+      "category": "astra",
+      "width": 512,
+      "height": 512,
+      "bytes": 162771,
+      "source": "procedural_placeholder"
+    },
+    {
+      "file": "astra_vasavishakti.png",
+      "category": "astra",
+      "width": 512,
+      "height": 512,
+      "bytes": 161601,
+      "source": "procedural_placeholder"
+    },
+    {
+      "file": "astra_brahmashirsha.png",
+      "category": "astra",
+      "width": 512,
+      "height": 512,
+      "bytes": 184794,
+      "source": "procedural_placeholder"
     }
   ]
 }

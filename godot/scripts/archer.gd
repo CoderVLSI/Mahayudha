@@ -10,6 +10,8 @@ signal astra_cast(caster_name: String, astra_id: String, astra_name: String, ori
 signal fired_arrow(origin: Vector3, direction: Vector3, power: float, astra_id: String)
 signal took_damage(amount: float, new_hp: float, source_astra_id: String)
 signal defeated(archer: Node)
+signal evaded(archer: Node)
+signal perfect_shot(archer: Node)
 signal draw_state_changed(is_drawing: bool, draw_ratio: float)
 
 const ProjectileScript = preload("res://scripts/projectile.gd")
@@ -22,6 +24,9 @@ const DODGE_DURATION: float = 0.28
 const DODGE_COOLDOWN: float = 1.35
 const RELOAD_TIME: float = 1.25
 const MAX_DRAW_TIME: float = 0.95
+const ARROW_GRAVITY: float = 7.0
+const PERFECT_WINDOW: float = 0.32
+const STUN_IMMUNITY: float = 2.6
 const NETWORK_SEND_INTERVAL: float = 0.066  # ~15 Hz
 
 @export var character_id: String = "arjuna"
@@ -62,6 +67,12 @@ var draw_time: float = 0.0
 var is_reloading: bool = false
 var reload_timer: float = 0.0
 var shoot_cooldown: float = 0.0
+var fire_held: bool = false
+var full_draw_time: float = 0.0
+var stun_immunity: float = 0.0
+var astra_uses: Dictionary = {}
+var aim_target: Node3D = null
+var stats := {"fired": 0, "hit": 0, "perfect": 0, "evaded": 0, "headshots": 0, "damage": 0.0}
 var is_dodging: bool = false
 var dodge_timer: float = 0.0
 var dodge_cooldown: float = 0.0
@@ -97,8 +108,10 @@ var touch_move_vec: Vector2 = Vector2.ZERO
 var touch_aim_yaw: float = 0.0
 var has_custom_aim: bool = false
 var aim_world_point: Vector3 = Vector3.ZERO
+var aim_assist_lead: float = 0.45
 var aim_pitch_rad: float = 0.0
 var last_hit_was_crit: bool = false
+var last_hit_was_headshot: bool = false
 
 # Procedural combat animation state
 var _anim_time: float = 0.0
@@ -156,6 +169,7 @@ func configure(p_char_id: String, p_name: String, p_is_player: bool, p_is_ai: bo
 	energy = max_energy
 	quiver = max_quiver
 	is_dead = false
+	astra_uses.clear()
 	astra_cooldowns = [0.0, 0.0, 0.0, 0.0, 0.0]
 	for i in range(5):
 		if gs and gs.has_method("get_astra"):
@@ -473,6 +487,8 @@ func _tick_status_effects(delta: float) -> void:
 		slow_timer = max(0.0, slow_timer - delta)
 		if slow_timer <= 0.0:
 			slow_factor = 1.0
+	if stun_immunity > 0.0:
+		stun_immunity = max(0.0, stun_immunity - delta)
 	if stun_timer > 0.0:
 		stun_timer = max(0.0, stun_timer - delta)
 	if shield_break_timer > 0.0:
@@ -534,13 +550,13 @@ func _process_player_input(delta: float) -> void:
 	_face_opponent(delta)
 
 	# Hold-to-draw bow (supports both keyboard/mouse and mobile touch hold)
-	if Input.is_action_just_pressed("shoot"):
-		trigger_draw_start()
-	if is_drawing:
-		draw_time = min(MAX_DRAW_TIME, draw_time + delta * draw_speed)
-		draw_state_changed.emit(true, get_draw_ratio())
-	if Input.is_action_just_released("shoot") and is_drawing:
+	var held: bool = fire_held or Input.is_action_pressed("shoot")
+	if not is_drawing and not is_dodging and (held or Input.is_action_just_pressed("shoot")):
+		trigger_draw_start()  # keeps trying, so holding through a cooldown or reload just works
+	elif is_drawing and not held:
 		trigger_draw_release()
+	if is_drawing:
+		_advance_draw(delta)
 
 	# Astra hotkeys 1..5
 	for i in range(5):
@@ -584,9 +600,12 @@ func _process_ai(delta: float) -> void:
 	# Dodge incoming projectiles occasionally with fair reaction
 	if _ai_dodge_cooldown <= 0.0 and dodge_cooldown <= 0.0 and not is_dodging:
 		for proj in get_tree().get_nodes_in_group("projectiles"):
-			if proj.owner_archer == opponent_node:
+			if proj.owner_archer == opponent_node and not proj.has_meta("ai_seen"):
 				var pdist: float = proj.global_position.distance_to(global_position)
-				if pdist < 9.5 and pdist > 2.2 and randf() < 0.35:
+				if pdist < 11.0:
+					proj.set_meta("ai_seen", true)  # one honest reaction roll per shot
+					if randf() > (0.42 if proj.astra_id.is_empty() else 0.55):
+						continue
 					start_dodge(right_vec * _ai_strafe_dir)
 					_ai_dodge_cooldown = 2.4
 					break
@@ -635,8 +654,7 @@ func _process_ai(delta: float) -> void:
 		if not is_drawing:
 			trigger_draw_start()
 		else:
-			draw_time += delta * draw_speed
-			draw_state_changed.emit(true, get_draw_ratio())
+			_advance_draw(delta)
 			if draw_time >= _ai_draw_target:
 				trigger_draw_release()
 
@@ -674,6 +692,7 @@ func trigger_draw_start() -> void:
 		return
 	is_drawing = true
 	draw_time = 0.0
+	full_draw_time = 0.0
 	_play_sfx("bow_draw", randf_range(0.95, 1.05), -6.0)
 	draw_state_changed.emit(true, 0.0)
 
@@ -682,9 +701,8 @@ func trigger_draw_release() -> void:
 	if is_dead or not is_drawing:
 		return
 	var ratio: float = get_draw_ratio()
-	is_drawing = false
-	draw_time = 0.0
-	draw_state_changed.emit(false, 0.0)
+	var perfect: bool = is_player and ratio >= 1.0 and full_draw_time <= PERFECT_WINDOW
+	cancel_draw()
 
 	if quiver <= 0:
 		trigger_reload()
@@ -694,13 +712,19 @@ func trigger_draw_release() -> void:
 	shoot_cooldown = 0.24
 	var power: float = lerp(0.55, 1.45, ratio)
 	var origin: Vector3 = _get_muzzle_position()
-	var aim_dir: Vector3 = _get_aim_direction(origin)
+	var aim_dir: Vector3 = _get_launch_direction(origin, _arrow_speed(power), ARROW_GRAVITY)
 
 	if is_ai:
-		var spread: float = (1.0 - accuracy) * 0.25 + 0.045
+		var spread: float = (1.0 - accuracy) * 0.22 + 0.012
 		aim_dir = aim_dir.rotated(Vector3.UP, randf_range(-spread, spread)).normalized()
 
-	_spawn_projectile(origin, aim_dir, power, "")
+	stats["fired"] += 1
+	if perfect:
+		stats["perfect"] += 1
+		perfect_shot.emit(self)
+	if perfect:
+		power = 1.5  # above the normal maximum, so remote peers know it was perfect
+	_spawn_projectile(origin, aim_dir, power, "", perfect)
 	_recoil_timer = 0.22
 	if _rig:
 		_rig.release()
@@ -723,12 +747,11 @@ func trigger_fire_tap() -> void:
 func trigger_reload() -> void:
 	if is_dead or is_reloading or quiver >= max_quiver:
 		return
+	cancel_draw()
 	is_reloading = true
 	reload_timer = RELOAD_TIME
 	if _rig:
 		_rig.reload(RELOAD_TIME)
-	is_drawing = false
-	draw_time = 0.0
 	_play_sfx("ui_click", 0.9, -4.0)
 
 
@@ -736,6 +759,7 @@ func start_dodge(dir: Vector3) -> void:
 	if is_dead or dodge_cooldown > 0.0:
 		return
 	dodge_dir = dir.normalized() if dir.length_squared() > 0.01 else -global_transform.basis.z
+	cancel_draw()
 	is_dodging = true
 	dodge_timer = DODGE_DURATION
 	dodge_cooldown = DODGE_COOLDOWN
@@ -749,6 +773,37 @@ func start_dodge(dir: Vector3) -> void:
 	else:
 		_dodge_roll_local_axis = _dodge_roll_local_axis.normalized()
 	_play_sfx("arrow_whoosh", 1.25, -8.0)
+
+
+## Lets the string down without loosing an arrow.
+func cancel_draw() -> void:
+	is_drawing = false
+	draw_time = 0.0
+	full_draw_time = 0.0
+	draw_state_changed.emit(false, 0.0)
+
+
+func _advance_draw(delta: float) -> void:
+	if draw_time >= MAX_DRAW_TIME:
+		full_draw_time += delta
+	draw_time = minf(MAX_DRAW_TIME, draw_time + delta * draw_speed)
+	draw_state_changed.emit(true, get_draw_ratio())
+
+
+## True during the short window after reaching full draw (guaranteed critical).
+func is_perfect_window() -> bool:
+	return is_drawing and get_draw_ratio() >= 1.0 and full_draw_time <= PERFECT_WINDOW
+
+
+func set_fire_held(held: bool) -> void:
+	fire_held = held
+
+
+func on_evaded() -> void:
+	stats["evaded"] += 1
+	energy = minf(max_energy, energy + 14.0)
+	_play_sfx("hit_shield", 1.2, -5.0)
+	evaded.emit(self)
 
 
 func set_touch_move(dir: Vector2) -> void:
@@ -778,14 +833,20 @@ func clear_aim_point() -> void:
 
 
 func trigger_jump() -> void:
-	if is_dead or not is_on_floor():
+	if not _can_act() or not is_on_floor():
 		return
 	velocity.y = JUMP_SPEED
 	if _rig:
 		_rig.fire("jump")
 
 
+func _can_act() -> bool:
+	return match_active and not is_dead and stun_timer <= 0.0
+
+
 func trigger_dodge() -> void:
+	if not _can_act():
+		return
 	var move_dir := Vector3.ZERO
 	if touch_move_vec.length_squared() > 0.04 and camera_node:
 		var cam_basis := camera_node.global_transform.basis
@@ -800,11 +861,14 @@ func trigger_dodge() -> void:
 
 
 func can_cast_astra(slot_index: int) -> bool:
-	if is_dead or slot_index < 0 or slot_index >= equipped_astras.size():
+	if not _can_act() or slot_index < 0 or slot_index >= equipped_astras.size():
 		return false
 	if astra_cooldowns[slot_index] > 0.0:
 		return false
 	var ad: Dictionary = _get_astra_data(equipped_astras[slot_index])
+	var max_uses: int = int(ad.get("max_uses", 0))
+	if max_uses > 0 and int(astra_uses.get(equipped_astras[slot_index], 0)) >= max_uses:
+		return false
 	return energy >= float(ad.get("energy_cost", 30.0))
 
 
@@ -819,8 +883,11 @@ func trigger_astra(slot_index: int) -> bool:
 	astra_cooldowns[slot_index] = astra_max_cooldowns[slot_index]
 
 	var origin: Vector3 = _get_muzzle_position()
-	var aim_dir: Vector3 = _get_aim_direction(origin)
-	var target_pos: Vector3 = opponent_node.global_position if is_instance_valid(opponent_node) else (origin + aim_dir * 20.0)
+	var aim_dir: Vector3 = _get_launch_direction(origin, float(ad.get("speed", 40.0)), 0.0)
+	var reach: float = (_get_aim_point() - origin).length()
+	var target_pos: Vector3 = origin + aim_dir * minf(reach, 60.0)
+	astra_uses[astra_id] = int(astra_uses.get(astra_id, 0)) + 1
+	cancel_draw()
 
 	_execute_astra_cast(astra_id, origin, aim_dir, target_pos)
 	astra_cast.emit(display_name, astra_id, str(ad.get("name", astra_id.capitalize())), origin, target_pos)
@@ -845,7 +912,17 @@ func _execute_astra_cast(astra_id: String, origin: Vector3, aim_dir: Vector3, ta
 	if vfx_spawner and vfx_spawner.has_method("spawn_astra_cast"):
 		vfx_spawner.spawn_astra_cast(projectile_parent if projectile_parent else get_parent(), astra_id, origin, target_pos, display_name)
 
-	if volley_count > 1:
+	var strike := Vector3(target_pos.x, 0.0, target_pos.z)
+	if bool(ad.get("cleanse", false)):
+		burn_timer = 0.0
+		poison_timer = 0.0
+		slow_timer = 0.0
+		slow_factor = 1.0
+	if bool(ad.get("clear_arrows", false)):
+		_blow_away_incoming()
+	if int(ad.get("sky_count", 0)) > 0:
+		_rain_from_sky(astra_id, ad, strike)
+	elif volley_count > 1:
 		for i in range(volley_count):
 			var offset: float = float(i - (volley_count - 1) * 0.5) * 0.11
 			var spread_dir: Vector3 = aim_dir.rotated(Vector3.UP, offset).normalized()
@@ -854,26 +931,52 @@ func _execute_astra_cast(astra_id: String, origin: Vector3, aim_dir: Vector3, ta
 		_spawn_projectile(origin, aim_dir, 1.0, astra_id)
 
 
-func spawn_remote_shot(origin: Vector3, dir: Vector3, power: float, astra_id: String) -> void:
+func spawn_remote_shot(origin: Vector3, dir: Vector3, power: float, astra_id: String, remote_reach: float = 20.0) -> void:
 	if astra_id.is_empty():
 		if _rig:
 			_rig.release()
-		_spawn_projectile(origin, dir, power, "")
+		_spawn_projectile(origin, dir, power, "", power > 1.46)
 		_play_sfx("bow_release", randf_range(0.95, 1.05), -4.0)
 	else:
-		var target_pos: Vector3 = opponent_node.global_position if is_instance_valid(opponent_node) else (origin + dir * 20.0)
-		_execute_astra_cast(astra_id, origin, dir, target_pos)
+		_execute_astra_cast(astra_id, origin, dir, origin + dir * remote_reach)
 
 
-func _spawn_projectile(origin: Vector3, dir: Vector3, power: float, astra_id: String) -> void:
+## Scatters every enemy arrow currently in the air.
+func _blow_away_incoming() -> void:
+	for proj in get_tree().get_nodes_in_group("projectiles"):
+		if proj.owner_archer != self:
+			proj.is_homing = false
+			proj.velocity = proj.velocity.bounce((proj.global_position - global_position).normalized()) * 0.5 + Vector3.UP * 14.0
+			proj.gravity_amount = 24.0
+
+
+## Telegraphed bombardment: warheads fall in a pattern around the marked spot.
+func _rain_from_sky(astra_id: String, ad: Dictionary, strike: Vector3) -> void:
+	var count: int = int(ad["sky_count"])
+	var radius: float = float(ad.get("sky_radius", 4.0))
+	var spacing: float = float(ad.get("sky_interval", 0.12))
+	for i in count:
+		var ang: float = i * 2.39996
+		var off := Vector3(cos(ang), 0.0, sin(ang)) * radius * sqrt(float(i) / maxf(1.0, count - 1.0))
+		var delay: float = float(ad.get("sky_delay", 0.45)) + spacing * i
+		get_tree().create_timer(delay, false, true).timeout.connect(func() -> void:
+			if is_inside_tree() and match_active:
+				_spawn_projectile(strike + off + Vector3(3.0, 24.0, 2.0), Vector3(-3.0, -24.0, -2.0).normalized(), 1.0, astra_id, false, str(ad.get("visual", "arrow"))))
+
+
+func _arrow_speed(power: float) -> float:
+	return lerpf(40.0, 68.0, clampf((power - 0.55) / 0.9, 0.0, 1.0))
+
+
+func _spawn_projectile(origin: Vector3, dir: Vector3, power: float, astra_id: String, force_crit: bool = false, visual: String = "arrow") -> void:
 	var parent: Node = projectile_parent if is_instance_valid(projectile_parent) else get_parent()
 	if not parent:
 		return
 	var proj: Area3D = ProjectileScript.new()
 	proj.add_to_group("projectiles")
-	var crit_roll := randf() < crit_chance
+	var crit_roll := force_crit or randf() < crit_chance
 	var dmg: float = base_damage * power
-	var spd: float = 42.0 * lerp(0.8, 1.25, clamp(power / 1.45, 0.0, 1.0))
+	var spd: float = _arrow_speed(power)
 
 	if not astra_id.is_empty():
 		var ad: Dictionary = _get_astra_data(astra_id)
@@ -890,6 +993,8 @@ func _spawn_projectile(origin: Vector3, dir: Vector3, power: float, astra_id: St
 		"speed": spd,
 		"damage": dmg,
 		"is_crit": crit_roll,
+		"gravity": ARROW_GRAVITY if astra_id.is_empty() else 0.0,
+		"visual": visual,
 		"vfx_spawner": vfx_spawner,
 		"color": char_data.get("accent_color", Color(0.98, 0.82, 0.34)),
 	})
@@ -897,18 +1002,31 @@ func _spawn_projectile(origin: Vector3, dir: Vector3, power: float, astra_id: St
 	proj.global_position = origin
 
 
-func apply_hit(raw_damage: float, astra_id: String, astra_data: Dictionary, _hit_pos: Vector3, hit_dir: Vector3, _is_crit: bool, _attacker: Node) -> void:
+func apply_hit(raw_damage: float, astra_id: String, astra_data: Dictionary, hit_pos: Vector3, hit_dir: Vector3, _is_crit: bool, attacker: Node) -> void:
 	if is_dead:
 		return
-	# Invulnerable during dodge roll
 	if is_dodging:
-		_play_sfx("hit_shield", 1.2, -5.0)
+		return
+	if is_remote:
+		# Online, each player decides hits on their own hero; here it is only shown.
+		last_hit_was_crit = _is_crit
+		if _rig:
+			_rig.hit((global_transform.basis.inverse() * hit_dir).normalized())
 		return
 
 	var eff_def: float = defense
 	if bool(astra_data.get("armor_pierce", false)) or shield_break_timer > 0.0:
 		eff_def = 0.0
 	var final_damage: float = max(5.0, raw_damage * (1.0 - eff_def))
+	last_hit_was_headshot = astra_id.is_empty() and hit_pos.y - global_position.y > 1.56
+	if last_hit_was_headshot:
+		final_damage *= 1.5
+	if is_instance_valid(attacker) and attacker.get("stats") is Dictionary:
+		attacker.stats["damage"] += final_damage
+		if astra_id.is_empty():
+			attacker.stats["hit"] += 1
+		if last_hit_was_headshot:
+			attacker.stats["headshots"] += 1
 
 	hp = max(0.0, hp - final_damage)
 	_hit_flash_timer = 0.14
@@ -933,8 +1051,11 @@ func apply_hit(raw_damage: float, astra_id: String, astra_data: Dictionary, _hit
 		slow_factor = min(slow_factor, float(astra_data.get("slow_factor", 0.6)))
 		slow_timer = max(slow_timer, sl_dur)
 	var st_dur: float = float(astra_data.get("stun_duration", 0.0))
-	if st_dur > 0.0:
-		stun_timer = max(stun_timer, st_dur)
+	if st_dur > 0.0 and stun_immunity <= 0.0:
+		stun_timer = st_dur
+		stun_immunity = st_dur + STUN_IMMUNITY  # no stun-locking
+		cancel_draw()
+	energy = maxf(0.0, energy - float(astra_data.get("energy_drain", 0.0)))
 	if bool(astra_data.get("shield_break", false)):
 		shield_break_timer = 4.0
 
@@ -954,8 +1075,10 @@ func _die(_source_astra_id: String) -> void:
 		return
 	is_dead = true
 	hp = 0.0
-	is_drawing = false
+	cancel_draw()
 	_emit_stats()
+	if is_player:
+		_send_network_state(1.0)  # tell the other side we fell
 	defeated.emit(self)
 
 
@@ -970,7 +1093,10 @@ func apply_remote_state(state: Dictionary) -> void:
 	if state.has("rot"):
 		_remote_target_rot_y = float(state["rot"])
 	if state.has("hp"):
-		hp = clamp(float(state["hp"]), 0.0, max_hp)
+		var new_hp: float = clampf(float(state["hp"]), 0.0, max_hp)
+		if hp - new_hp > 4.0:
+			took_damage.emit(hp - new_hp, new_hp, "")
+		hp = new_hp
 	if state.has("energy"):
 		energy = clamp(float(state["energy"]), 0.0, max_energy)
 	if state.has("draw_ratio"):
@@ -987,7 +1113,7 @@ func _send_network_state(delta: float) -> void:
 	if not gs or str(gs.get("game_mode")) != "multiplayer":
 		return
 	_net_send_timer += delta
-	if _net_send_timer < NETWORK_SEND_INTERVAL:
+	if not is_dead and _net_send_timer < NETWORK_SEND_INTERVAL:
 		return
 	_net_send_timer = 0.0
 	var nc: Node = get_node_or_null("/root/NetworkClient")
@@ -1006,15 +1132,32 @@ func _get_muzzle_position() -> Vector3:
 	return global_position + Vector3(0, 1.48, 0) + (-global_transform.basis.z * 0.85)
 
 
-func _get_aim_direction(origin: Vector3) -> Vector3:
+func _get_aim_point() -> Vector3:
 	if has_custom_aim and is_player:
-		var dir: Vector3 = aim_world_point - origin
-		if dir.length_squared() > 0.04:
-			return dir.normalized()
+		return aim_world_point
 	if is_instance_valid(opponent_node):
-		var target_pt: Vector3 = opponent_node.global_position + Vector3(0, 1.32, 0)
-		return (target_pt - origin).normalized()
-	return -global_transform.basis.z.normalized()
+		return opponent_node.global_position + Vector3(0, 1.32, 0)
+	return _get_muzzle_position() - global_transform.basis.z * 20.0
+
+
+func _get_aim_direction(origin: Vector3) -> Vector3:
+	var dir: Vector3 = _get_aim_point() - origin
+	return dir.normalized() if dir.length_squared() > 0.04 else -global_transform.basis.z.normalized()
+
+
+## Direction that makes a shot land on the aim point: leads a moving target and
+## lifts the arrow just enough to cancel its drop.
+func _get_launch_direction(origin: Vector3, spd: float, grav: float) -> Vector3:
+	var point: Vector3 = _get_aim_point()
+	var foe: Node3D = aim_target if is_player else opponent_node
+	var t: float = (point - origin).length() / spd
+	if is_instance_valid(foe):
+		var lead: float = aim_assist_lead if is_player else randf_range(0.35, 1.05)
+		var v: Vector3 = foe.velocity
+		point += Vector3(v.x, 0.0, v.z) * t * lead
+		t = (point - origin).length() / spd
+	point.y += 0.5 * grav * t * t
+	return (point - origin).normalized()
 
 
 func _update_procedural_animation(delta: float) -> void:

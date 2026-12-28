@@ -65,6 +65,54 @@ const ASTRA_PALETTES := {
 		"sky_tint": Color(0.16, 0.26, 0.48, 1.0),
 		"sky_duration": 2.6,
 	},
+	"vayavyastra": {
+		"primary": Color(0.62, 0.9, 0.86, 1.0),
+		"secondary": Color(0.93, 1, 0.97, 1.0),
+		"sky_tint": Color(0.28, 0.41, 0.39, 1.0),
+		"sky_duration": 2.4,
+	},
+	"garudastra": {
+		"primary": Color(1.0, 0.68, 0.16, 1.0),
+		"secondary": Color(1, 0.93, 0.62, 1.0),
+		"sky_tint": Color(0.45, 0.31, 0.07, 1.0),
+		"sky_duration": 2.4,
+	},
+	"suryastra": {
+		"primary": Color(1.0, 0.6, 0.1, 1.0),
+		"secondary": Color(1, 0.95, 0.7, 1.0),
+		"sky_tint": Color(0.45, 0.27, 0.05, 1.0),
+		"sky_duration": 2.4,
+	},
+	"parvatastra": {
+		"primary": Color(0.72, 0.56, 0.38, 1.0),
+		"secondary": Color(0.95, 0.84, 0.62, 1.0),
+		"sky_tint": Color(0.32, 0.25, 0.17, 1.0),
+		"sky_duration": 2.4,
+	},
+	"sammohanastra": {
+		"primary": Color(0.92, 0.45, 0.86, 1.0),
+		"secondary": Color(1, 0.8, 0.96, 1.0),
+		"sky_tint": Color(0.41, 0.20, 0.39, 1.0),
+		"sky_duration": 2.4,
+	},
+	"bhargavastra": {
+		"primary": Color(0.95, 0.3, 0.14, 1.0),
+		"secondary": Color(1, 0.74, 0.42, 1.0),
+		"sky_tint": Color(0.43, 0.14, 0.06, 1.0),
+		"sky_duration": 2.4,
+	},
+	"vasavishakti": {
+		"primary": Color(0.6, 0.8, 1.0, 1.0),
+		"secondary": Color(1, 1, 0.92, 1.0),
+		"sky_tint": Color(0.27, 0.36, 0.45, 1.0),
+		"sky_duration": 3.6,
+	},
+	"brahmashirsha": {
+		"primary": Color(1.0, 0.2, 0.08, 1.0),
+		"secondary": Color(1, 0.7, 0.34, 1.0),
+		"sky_tint": Color(0.45, 0.09, 0.04, 1.0),
+		"sky_duration": 3.6,
+	},
 }
 
 static var _active_instance: VFXSpawner = null
@@ -530,6 +578,19 @@ static func spawn_astra_cast(
 		"vajrastra":
 			spawn_ground_sigil(parent, ground_origin, 3.8, primary, 2.0, secondary)
 			spawn_sky_beam(parent, ground_target, secondary, primary, 1.5, 1.15, 46.0)
+		"vayavyastra":
+			spawn_ground_sigil(parent, ground_origin, 4.2, primary, 2.0, secondary)
+			spawn_nagastra_vortex(parent, ground_origin, 1.8, primary, secondary)
+		"suryastra":
+			spawn_ground_sigil(parent, ground_origin, 4.0, primary, 2.0, secondary)
+			spawn_sky_beam(parent, ground_origin, secondary, primary, 1.3, 1.2, 46.0)
+		"parvatastra", "bhargavastra", "brahmashirsha":
+			# The marked ground is the dodge warning, so it must cover the whole pattern.
+			spawn_ground_sigil(parent, ground_origin, 3.4, primary, 1.8, secondary)
+			spawn_ground_sigil(parent, ground_target, 6.4, primary, 2.6, secondary)
+		"vasavishakti":
+			spawn_ground_sigil(parent, ground_origin, 4.6, primary, 2.4, secondary)
+			spawn_sky_beam(parent, ground_origin, secondary, primary, 1.6, 1.1, 48.0)
 		_:
 			spawn_ground_sigil(parent, ground_origin, 3.0, primary, 1.8, secondary)
 
@@ -568,7 +629,7 @@ static func spawn_impact(parent: Node, astra_id: String, pos: Vector3) -> Node3D
 	if is_major:
 		var ground_pos := Vector3(pos.x, maxf(0.0, pos.y - 1.2), pos.z)
 		spawn_ground_sigil(parent, ground_pos, 4.2 if id == "brahmastra" else 2.8, primary, 1.4, secondary)
-		if id == "agneyastra" or id == "brahmastra" or id == "pashupatastra":
+		if id in ["agneyastra", "brahmastra", "pashupatastra", "suryastra", "brahmashirsha", "vasavishakti"]:
 			spawn_smoke_plume(parent, pos, true, 2.2, 0.85)
 		elif id == "nagastra":
 			spawn_nagastra_vortex(parent, ground_pos, 1.2, primary, secondary)

@@ -52,12 +52,32 @@ const SFX_PROMPTS: Dictionary = {
 	"astra_pashupatastra": "crimson violet divine energy surge with roaring vortex and metallic bell overtone",
 	"astra_narayanastra": "celestial choir chord burst followed by rapid radiant volley of divine arrows",
 	"astra_vajrastra": "shattering diamond thunderbolt strike with intense sub bass and bright electric tail",
+	"astra_vayavyastra": "howling gale burst sweeping across a plain, epic fantasy wind spell",
+	"astra_garudastra": "great eagle screech with rushing golden wings, epic fantasy spell",
+	"astra_suryastra": "searing sunbeam rising hum with bright bell shimmer, epic fantasy spell",
+	"astra_parvatastra": "mountain rock tearing and boulders crashing, deep rumble",
+	"astra_sammohanastra": "hypnotic shimmering veena chime with dreamy low pulse, illusion spell",
+	"astra_bhargavastra": "sky splitting open with a storm of falling arrows, epic fantasy",
+	"astra_vasavishakti": "celestial dart piercing thunder crack with ringing metal tail, ultimate spell",
+	"astra_brahmashirsha": "four cataclysmic cosmic detonations over a dark roaring drone, ultimate spell",
 	"ui_click": "crisp antique gold metallic UI click sound",
 	"ui_hover": "soft delicate brass UI hover chime",
 	"ui_select": "resonant golden temple bell UI confirm chime",
 	"conch_start": "ancient Indian Shankha conch shell horn battle call blowing firmly across a plain",
 	"conch_victory": "triumphant Indian Shankha conch shell horn fanfare with rich brassy harmonics",
 	"conch_defeat": "somber descending Indian Shankha conch shell horn call echoing across a battlefield",
+}
+
+## Voicing for the layered astra synth: noise filter sweep, chord, sub weight, pulses, decay.
+const ASTRA_SYNTH: Dictionary = {
+	"astra_vayavyastra": {"cut": [0.03, 0.34], "tones": [196.0, 294.0], "sub": 0.15, "pulses": 1, "decay": 1.2},
+	"astra_garudastra": {"cut": [0.1, 0.24], "tones": [1174.0, 1567.0], "sub": 0.1, "pulses": 3, "decay": 2.2},
+	"astra_suryastra": {"cut": [0.02, 0.12], "tones": [392.0, 587.0, 1175.0], "sub": 0.35, "pulses": 1, "decay": 1.0},
+	"astra_parvatastra": {"cut": [0.05, 0.03], "tones": [49.0, 73.0], "sub": 0.75, "pulses": 6, "decay": 1.0},
+	"astra_sammohanastra": {"cut": [0.01, 0.02], "tones": [349.0, 370.0, 523.0], "sub": 0.15, "pulses": 2, "decay": 1.0},
+	"astra_bhargavastra": {"cut": [0.2, 0.3], "tones": [147.0, 220.0], "sub": 0.3, "pulses": 14, "decay": 0.9},
+	"astra_vasavishakti": {"cut": [0.4, 0.05], "tones": [880.0, 1320.0, 1760.0], "sub": 0.65, "pulses": 1, "decay": 2.0},
+	"astra_brahmashirsha": {"cut": [0.06, 0.16], "tones": [55.0, 82.0, 110.0], "sub": 0.8, "pulses": 4, "decay": 0.8},
 }
 
 const SFX_DURATIONS: Dictionary = {
@@ -74,6 +94,14 @@ const SFX_DURATIONS: Dictionary = {
 	"astra_pashupatastra": 1.75,
 	"astra_narayanastra": 1.80,
 	"astra_vajrastra": 1.30,
+	"astra_vayavyastra": 1.5,
+	"astra_garudastra": 1.4,
+	"astra_suryastra": 1.5,
+	"astra_parvatastra": 2.0,
+	"astra_sammohanastra": 1.7,
+	"astra_bhargavastra": 2.0,
+	"astra_vasavishakti": 1.8,
+	"astra_brahmashirsha": 2.4,
 	"ui_click": 0.12,
 	"ui_hover": 0.08,
 	"ui_select": 0.26,
@@ -673,6 +701,8 @@ func _synthesize_sfx(id: String) -> AudioStreamWAV:
 		"conch_defeat":
 			return _gen_conch_defeat()
 		_:
+			if ASTRA_SYNTH.has(id):
+				return _gen_astra_layered(id)
 			return _gen_ui_click()
 
 
@@ -776,6 +806,33 @@ func _gen_hit_shield() -> AudioStreamWAV:
 		) * exp(-t * 9.5)
 		var transient := rng.randf_range(-1.0, 1.0) * exp(-t * 90.0) * 0.4
 		out[i] = clang * 0.78 + transient
+	return _make_wav(out)
+
+
+func _gen_astra_layered(id: String) -> AudioStreamWAV:
+	var cfg: Dictionary = ASTRA_SYNTH[id]
+	var dur: float = SFX_DURATIONS[id]
+	var n: int = int(dur * SAMPLE_RATE)
+	var out := PackedFloat32Array()
+	out.resize(n)
+	var rng := _rng_for(id)
+	var lp: float = 0.0
+	var tones: Array = cfg["tones"]
+	var pulses: float = float(cfg["pulses"])
+	var decay: float = cfg["decay"]
+	for i in range(n):
+		var t := float(i) / float(SAMPLE_RATE)
+		var u := t / dur
+		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), lerpf(cfg["cut"][0], cfg["cut"][1], u))
+		var pt := fmod(u * pulses, 1.0) * dur / pulses
+		var hit := exp(-pt * (3.0 + pulses * 0.8))
+		var tone := 0.0
+		for f in tones:
+			tone += sin(TAU * f * t + 0.6 * sin(TAU * 5.0 * t))
+		tone *= 0.30 / tones.size() * exp(-t * decay)
+		var sub := sin(TAU * (44.0 + 90.0 * exp(-pt * 12.0)) * pt) * float(cfg["sub"]) * hit
+		var env := _env_adsr(t, dur, 0.04, 0.2, 0.8, dur * 0.4)
+		out[i] = clampf((lp * (0.5 + 1.1 * hit) + sub + tone) * env, -0.98, 0.98)
 	return _make_wav(out)
 
 

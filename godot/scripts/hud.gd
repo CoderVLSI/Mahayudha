@@ -22,6 +22,8 @@ signal aim_dragged(delta_x: float)
 signal aim_dragged_2d(delta: Vector2)
 signal rematch_requested()
 signal menu_requested()
+signal pause_pressed()
+signal touch_detected()
 
 const GOLD := Color(0.847, 0.663, 0.267, 1.0)         # #D8A944
 const GOLD_BRIGHT := Color(0.965, 0.835, 0.482, 1.0)  # #F6D57B
@@ -96,8 +98,14 @@ class _CirclePortraitFrame extends Control:
 		draw_circle(center, r + 2.0, Color(0.02, 0.02, 0.04, 0.92))
 		draw_circle(center, r, bg_color)
 		if portrait_tex != null:
-			var d: float = (r - 4.0) * 1.48
-			draw_texture_rect(portrait_tex, Rect2(center - Vector2(d, d) * 0.5, Vector2(d, d)), false)
+			# Fill the whole ring, framed on the hero's face.
+			var pts := PackedVector2Array()
+			var uvs := PackedVector2Array()
+			for i in 48:
+				var v := Vector2.from_angle(TAU * i / 48.0)
+				pts.append(center + v * (r - 3.0))
+				uvs.append(Vector2(0.5, 0.36) + v * 0.30)
+			draw_colored_polygon(pts, Color.WHITE, uvs, portrait_tex)
 		draw_arc(center, r, 0.0, TAU, 48, ring_color, 4.0, true)
 		draw_arc(center, r - 4.0, 0.0, TAU, 48, Color(0.965, 0.835, 0.482, 0.55), 1.4, true)
 
@@ -239,14 +247,6 @@ class _HoldChargeRing extends Control:
 	var active: bool = false
 	var charge: float = 0.0
 
-	func _process(delta: float) -> void:
-		if active:
-			charge = minf(charge + delta * 1.4, 1.0)
-			queue_redraw()
-		elif charge > 0.0:
-			charge = 0.0
-			queue_redraw()
-
 	func _draw() -> void:
 		if charge <= 0.01:
 			return
@@ -264,6 +264,7 @@ class _ArcheryReticle extends Control:
 	var hit_flash_time: float = 0.0
 	var hit_flash_duration: float = 0.18
 	var hit_is_crit: bool = false
+	var perfect: bool = false
 
 	func _ready() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -309,6 +310,10 @@ class _ArcheryReticle extends Control:
 		# Full-draw golden charge halo arc when drawing
 		if d > 0.03:
 			draw_arc(center, outer_r + 4.0, -PI * 0.5, -PI * 0.5 + TAU * d, 36, Color(active_col.r, active_col.g, active_col.b, 0.85), 2.0, true)
+
+		# Release now for a guaranteed critical.
+		if perfect:
+			draw_arc(center, outer_r + 9.0, 0.0, TAU, 48, Color(1.0, 0.97, 0.78, 0.95), 3.0, true)
 
 		# 4 crisp cardinal archery ticks
 		var dirs: Array[Vector2] = [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]
@@ -380,6 +385,14 @@ var _mobile_controls: Control
 var _joystick: _VirtualJoystick
 var _fire_charge_ring: _HoldChargeRing
 var _aim_touch_index: int = -1
+var _button_touches: Dictionary = {}
+
+# Battle feedback & pause
+var _vignette: TextureRect
+var _vignette_tween: Tween
+var _feedback_lbl: Label
+var _feedback_tween: Tween
+var _pause_overlay: Control
 
 # Crosshair reticle
 var _reticle: _ArcheryReticle
@@ -408,11 +421,17 @@ func _ready() -> void:
 	else:
 		setup_match("arjuna", "karna", _equipped_astras)
 
-	var is_mobile := OS.has_feature("android") or OS.has_feature("ios") or DisplayServer.is_touchscreen_available()
+	_build_battle_feedback()
+	_build_pause_overlay()
+	var is_mobile := OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
 	set_mobile_controls_visible(is_mobile)
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# A laptop with a touchscreen gets the touch layout on its first real touch.
+	if event is InputEventScreenTouch and _mobile_controls != null and not _mobile_controls.visible:
+		set_mobile_controls_visible(true)
+		touch_detected.emit()
 	# Allow dragging on open right-half screen space for camera/aim adjustment on touch devices
 	if _mobile_controls == null or not _mobile_controls.visible:
 		return
@@ -752,6 +771,7 @@ func _build_bottom_right_bar() -> void:
 		click_btn.set_anchors_preset(Control.PRESET_FULL_RECT)
 		var idx := i
 		click_btn.pressed.connect(func() -> void: astra_button_pressed.emit(idx))
+		_bind_touch(click_btn, func() -> void: astra_button_pressed.emit(idx))
 		slot_ctrl.add_child(click_btn)
 
 		_astra_slots.append({
@@ -797,6 +817,7 @@ func _build_bottom_right_bar() -> void:
 	r_btn.focus_mode = Control.FOCUS_NONE
 	r_btn.set_anchors_preset(Control.PRESET_FULL_RECT)
 	r_btn.pressed.connect(func() -> void: reload_pressed.emit())
+	_bind_touch(r_btn, func() -> void: reload_pressed.emit())
 	r_holder.add_child(r_btn)
 
 
@@ -846,6 +867,7 @@ func _build_mobile_controls() -> void:
 	jump_btn.add_theme_color_override("font_color", IVORY)
 	jump_btn.add_theme_font_size_override("font_size", 12)
 	jump_btn.pressed.connect(func() -> void: jump_pressed.emit())
+	_bind_touch(jump_btn, func() -> void: jump_pressed.emit())
 	sec_col.add_child(jump_btn)
 
 	var dodge_btn := Button.new()
@@ -857,6 +879,7 @@ func _build_mobile_controls() -> void:
 	dodge_btn.add_theme_color_override("font_color", IVORY)
 	dodge_btn.add_theme_font_size_override("font_size", 12)
 	dodge_btn.pressed.connect(func() -> void: dodge_pressed.emit())
+	_bind_touch(dodge_btn, func() -> void: dodge_pressed.emit())
 	sec_col.add_child(dodge_btn)
 
 	# Primary right-thumb FIRE BOW hold-to-draw button with golden charge ring
@@ -882,15 +905,15 @@ func _build_mobile_controls() -> void:
 	_fire_charge_ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fire_holder.add_child(_fire_charge_ring)
 
-	fire_btn.button_down.connect(func() -> void:
+	var down := func() -> void:
 		_fire_charge_ring.active = true
-		_fire_charge_ring.charge = 0.0
 		fire_pressed.emit()
-	)
-	fire_btn.button_up.connect(func() -> void:
+	var up := func() -> void:
 		_fire_charge_ring.active = false
 		fire_released.emit()
-	)
+	fire_btn.button_down.connect(down)
+	fire_btn.button_up.connect(up)
+	_bind_touch(fire_btn, down, up, true)  # slide the firing thumb to fine-tune the aim
 
 
 func _build_result_overlay() -> void:
@@ -1092,9 +1115,14 @@ func show_astra_callout(caster_name: String, astra_name: String, accent_color: C
 
 func show_match_result(is_victory: bool, winner_name: String, subtitle: String = "") -> void:
 	_result_overlay.visible = true
+	_result_overlay.move_to_front()
 	if _reticle != null:
 		_reticle.visible = false
-	if is_victory:
+	if winner_name == "Draw":
+		_result_title.text = "DRAW"
+		_result_title.add_theme_color_override("font_color", IVORY)
+		_result_sub.text = subtitle
+	elif is_victory:
 		_result_title.text = "VICTORY"
 		_result_title.add_theme_color_override("font_color", GOLD_BRIGHT)
 		_result_card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.045, 0.055, 0.095, 0.96), GOLD_BRIGHT, 3, 14, 34, 28))
@@ -1112,11 +1140,15 @@ func hide_match_result() -> void:
 		_reticle.visible = true
 
 
-func update_crosshair(draw_ratio: float, is_locked_on: bool = false, tint: Color = Color(0.95, 0.78, 0.32)) -> void:
+func update_crosshair(draw_ratio: float, is_locked_on: bool = false, tint: Color = Color(0.95, 0.78, 0.32), perfect: bool = false) -> void:
 	if _reticle == null:
 		return
 	_reticle.target_draw_ratio = clampf(draw_ratio, 0.0, 1.0)
 	_reticle.is_locked_on = is_locked_on
+	_reticle.perfect = perfect
+	if _fire_charge_ring != null:
+		_fire_charge_ring.charge = draw_ratio
+		_fire_charge_ring.queue_redraw()
 	_reticle.astra_tint = tint
 	_reticle.queue_redraw()
 
@@ -1129,6 +1161,157 @@ func notify_hit_confirm(is_crit: bool = false) -> void:
 func set_mobile_controls_visible(visible_flag: bool) -> void:
 	if _mobile_controls != null:
 		_mobile_controls.visible = visible_flag
+
+
+## Buttons only understand the mouse, and only one finger can emulate it, so
+## combat buttons listen for real touches to allow moving, aiming and firing together.
+func _bind_touch(btn: Button, on_down: Callable, on_up: Callable = Callable(), drag_aims: bool = false) -> void:
+	btn.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventScreenTouch:
+			if event.pressed:
+				_button_touches[event.index] = {"up": on_up, "aim": drag_aims}
+				on_down.call()
+			btn.accept_event()
+	)
+
+
+func _input(event: InputEvent) -> void:
+	# Releases and drags are tracked globally: the finger may have slid off the button.
+	if event is InputEventScreenTouch and not event.pressed and _button_touches.has(event.index):
+		var t: Dictionary = _button_touches[event.index]
+		_button_touches.erase(event.index)
+		if (t["up"] as Callable).is_valid():
+			(t["up"] as Callable).call()
+	elif event is InputEventScreenDrag and _button_touches.has(event.index) and _button_touches[event.index]["aim"]:
+		aim_dragged_2d.emit(event.relative)
+
+
+func release_all_touches() -> void:
+	for i in _button_touches.keys():
+		var up: Callable = _button_touches[i]["up"]
+		if up.is_valid():
+			up.call()
+	_button_touches.clear()
+	_aim_touch_index = -1
+	_joystick._reset()
+
+
+func is_touch_mode() -> bool:
+	return _mobile_controls != null and _mobile_controls.visible
+
+
+func _build_battle_feedback() -> void:
+	_vignette = TextureRect.new()
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.55, 1.0])
+	grad.colors = PackedColorArray([Color(0.7, 0.02, 0.0, 0.0), Color(0.7, 0.02, 0.0, 0.85)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = grad
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(1.05, 1.05)
+	_vignette.texture = tex
+	_vignette.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_vignette.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_vignette.stretch_mode = TextureRect.STRETCH_SCALE
+	_vignette.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vignette.modulate.a = 0.0
+	add_child(_vignette)
+	move_child(_vignette, 0)
+
+	_feedback_lbl = Label.new()
+	_feedback_lbl.set_anchors_preset(Control.PRESET_CENTER)
+	_feedback_lbl.offset_left = -260.0
+	_feedback_lbl.offset_right = 260.0
+	_feedback_lbl.offset_top = 58.0
+	_feedback_lbl.offset_bottom = 96.0
+	_feedback_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_feedback_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_feedback_lbl.add_theme_font_size_override("font_size", 24)
+	_feedback_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.02, 0.01, 0.95))
+	_feedback_lbl.add_theme_constant_override("outline_size", 6)
+	_feedback_lbl.modulate.a = 0.0
+	add_child(_feedback_lbl)
+
+
+## Short combat word under the crosshair: PERFECT, EVADED, HEADSHOT...
+func show_feedback(text: String, color: Color = GOLD_BRIGHT, seconds: float = 0.55) -> void:
+	_feedback_lbl.text = text
+	_feedback_lbl.add_theme_color_override("font_color", color)
+	if _feedback_tween != null and _feedback_tween.is_valid():
+		_feedback_tween.kill()
+	_feedback_lbl.modulate.a = 1.0
+	_feedback_tween = create_tween()
+	_feedback_tween.tween_interval(seconds)
+	_feedback_tween.tween_property(_feedback_lbl, "modulate:a", 0.0, 0.3)
+
+
+func flash_damage(strength: float) -> void:
+	if _vignette_tween != null and _vignette_tween.is_valid():
+		_vignette_tween.kill()
+	_vignette.modulate.a = clampf(strength, 0.25, 0.9)
+	_vignette_tween = create_tween()
+	_vignette_tween.tween_property(_vignette, "modulate:a", 0.0, 0.55)
+
+
+func _build_pause_overlay() -> void:
+	var pause_btn := Button.new()
+	pause_btn.text = "II"
+	pause_btn.focus_mode = Control.FOCUS_NONE
+	pause_btn.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	pause_btn.offset_left = 78.0
+	pause_btn.offset_right = 122.0
+	pause_btn.offset_top = SAFE_PAD_Y + 6.0
+	pause_btn.offset_bottom = SAFE_PAD_Y + 50.0
+	pause_btn.add_theme_stylebox_override("normal", _make_panel_style(OBSIDIAN, GOLD, 1, 8, 6, 4))
+	pause_btn.add_theme_color_override("font_color", GOLD_BRIGHT)
+	pause_btn.pressed.connect(func() -> void: pause_pressed.emit())
+	_bind_touch(pause_btn, func() -> void: pause_pressed.emit())
+	add_child(pause_btn)
+
+	_pause_overlay = ColorRect.new()
+	(_pause_overlay as ColorRect).color = Color(0.015, 0.015, 0.035, 0.74)
+	_pause_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_overlay.visible = false
+	add_child(_pause_overlay)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_overlay.add_child(center)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.04, 0.045, 0.09, 0.97), GOLD_BRIGHT, 3, 14, 40, 28))
+	center.add_child(card)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	card.add_child(vb)
+	var title := Label.new()
+	title.text = "PAUSED"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 38)
+	title.add_theme_color_override("font_color", GOLD_BRIGHT)
+	vb.add_child(title)
+	var help := Label.new()
+	help.text = "Mouse  aim        Left button / Space  hold to draw, release to loose\nW A S D  move        Q / Ctrl  dodge        Shift  jump\n1 - 5  astras        R  reload / ultimate        Esc  pause"
+	help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	help.add_theme_font_size_override("font_size", 15)
+	help.add_theme_color_override("font_color", IVORY)
+	vb.add_child(help)
+	for d in [["RESUME", pause_pressed], ["RETURN TO MENU", menu_requested]]:
+		var b := Button.new()
+		b.text = d[0]
+		b.custom_minimum_size = Vector2(240, 46)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_stylebox_override("normal", _make_panel_style(Color(0.16, 0.11, 0.05, 0.96), GOLD_BRIGHT, 2, 8, 12, 6))
+		b.add_theme_color_override("font_color", GOLD_BRIGHT)
+		var sig: Signal = d[1]
+		b.pressed.connect(func() -> void: sig.emit())
+		vb.add_child(b)
+
+
+func set_paused(paused: bool) -> void:
+	_pause_overlay.visible = paused
+	if _reticle != null:
+		_reticle.visible = not paused and not _result_overlay.visible
 
 
 # ---------------------------------------------------------------------------

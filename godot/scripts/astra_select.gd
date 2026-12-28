@@ -1,7 +1,7 @@
 extends Control
 
-# Mahayudha — Astra Select (8 Divine Astras + Interactive 5-Slot Battle Deck)
-# Players inspect all 8 Astras with icons, damage/energy/cooldown/effect details,
+# Mahayudha — Astra Select (Divine Astras + Interactive 5-Slot Battle Deck)
+# Players inspect every Astra with icons, damage/energy/cooldown/effect details,
 # and click an Astra to equip it into the active loadout slot (1–5).
 
 const GOLD := Color(0.847, 0.663, 0.267, 1.0)
@@ -14,91 +14,7 @@ const SAPPHIRE := Color(0.24, 0.58, 0.96, 1.0)
 const EMERALD := Color(0.14, 0.78, 0.44, 1.0)
 const CRIMSON := Color(0.86, 0.28, 0.24, 1.0)
 
-const ASTRA_ORDER := [
-	"agneyastra",
-	"varunastra",
-	"nagastra",
-	"indrastra",
-	"brahmastra",
-	"pashupatastra",
-	"narayanastra",
-	"vajrastra",
-]
-
-const FALLBACK_ASTRAS := {
-	"agneyastra": {
-		"name": "Agneyastra",
-		"element": "Sacred Fire",
-		"damage": 38,
-		"energy": 25,
-		"cooldown": 6.0,
-		"color": Color(0.98, 0.46, 0.14),
-		"desc": "Blazing fire pillar that erupts on impact and scorches nearby foes.",
-	},
-	"varunastra": {
-		"name": "Varunastra",
-		"element": "Cosmic Water",
-		"damage": 30,
-		"energy": 22,
-		"cooldown": 5.5,
-		"color": Color(0.24, 0.68, 0.98),
-		"desc": "Surging crescent wave that knocks back and slows enemy movement.",
-	},
-	"nagastra": {
-		"name": "Nagastra",
-		"element": "Emerald Serpent",
-		"damage": 34,
-		"energy": 28,
-		"cooldown": 7.0,
-		"color": Color(0.16, 0.88, 0.52),
-		"desc": "Homing serpent coil vortex dealing venomous damage over time.",
-	},
-	"indrastra": {
-		"name": "Indrastra",
-		"element": "Storm Lightning",
-		"damage": 42,
-		"energy": 32,
-		"cooldown": 8.0,
-		"color": Color(0.72, 0.52, 0.98),
-		"desc": "High-velocity thunderbolt volley from the heavens with brief stun.",
-	},
-	"brahmastra": {
-		"name": "Brahmastra",
-		"element": "Supreme Solar Beam",
-		"damage": 75,
-		"energy": 65,
-		"cooldown": 18.0,
-		"color": Color(0.98, 0.82, 0.28),
-		"desc": "Ultimate cosmic sky beam darkening Kurukshetra with massive AoE.",
-	},
-	"pashupatastra": {
-		"name": "Pashupatastra",
-		"element": "Rudra Surge",
-		"damage": 62,
-		"energy": 55,
-		"cooldown": 15.0,
-		"color": Color(0.88, 0.22, 0.48),
-		"desc": "Crimson-violet divine trident strike that pierces armor defenses.",
-	},
-	"narayanastra": {
-		"name": "Narayanastra",
-		"element": "Radiant Volley",
-		"damage": 52,
-		"energy": 48,
-		"cooldown": 13.0,
-		"color": Color(0.96, 0.72, 0.22),
-		"desc": "Shower of golden discus-blessed arrows blanketing the target zone.",
-	},
-	"vajrastra": {
-		"name": "Vajrastra",
-		"element": "Divine Thunderbolt",
-		"damage": 46,
-		"energy": 36,
-		"cooldown": 9.5,
-		"color": Color(0.32, 0.90, 0.96),
-		"desc": "Unbreakable cyan-gold thunderbolt engineered to shatter shields.",
-	},
-}
+var ASTRA_ORDER: Array[String] = GameState.ASTRA_ORDER
 
 var _loadout: Array[String] = ["agneyastra", "varunastra", "nagastra", "indrastra", "brahmastra"]
 var _active_slot: int = 0
@@ -174,13 +90,16 @@ func _build_ui() -> void:
 	)
 	hdr.add_child(menu_btn)
 
-	# 4x2 Grid of 8 Astras
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root_vb.add_child(scroll)
 	var grid := GridContainer.new()
 	grid.columns = 4
-	grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
-	root_vb.add_child(grid)
+	scroll.add_child(grid)
 
 	for astra_id in ASTRA_ORDER:
 		grid.add_child(_build_astra_card(astra_id))
@@ -227,7 +146,8 @@ func _build_astra_card(astra_id: String) -> PanelContainer:
 
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	panel.custom_minimum_size = Vector2(0, 214)
+	panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	panel.add_theme_stylebox_override("panel", _make_panel_style(OBSIDIAN, GOLD_DIM, 2, 10, 12, 10))
 	_card_panels[astra_id] = panel
 
@@ -303,6 +223,7 @@ func _build_astra_card(astra_id: String) -> PanelContainer:
 	var equip_btn := _make_btn("EQUIP TO SLOT", false)
 	equip_btn.name = "EquipBtn"
 	equip_btn.custom_minimum_size = Vector2(0, 32)
+	equip_btn.mouse_filter = Control.MOUSE_FILTER_PASS
 	equip_btn.pressed.connect(func() -> void:
 		_equip_astra(astra_id)
 	)
@@ -413,19 +334,8 @@ func _refresh_visuals() -> void:
 
 
 func _get_astra_info(astra_id: String) -> Dictionary:
-	var base: Dictionary = FALLBACK_ASTRAS.get(astra_id, FALLBACK_ASTRAS["agneyastra"]).duplicate(true)
-	var gs := get_node_or_null("/root/GameState")
-	if gs != null and gs.has_method("get_astra"):
-		var ext: Variant = gs.call("get_astra", astra_id)
-		if ext is Dictionary and not ext.is_empty():
-			for k in ["name", "damage", "energy", "cooldown", "desc"]:
-				if ext.has(k):
-					base[k] = ext[k]
-			if ext.has("energy_cost"):
-				base["energy"] = ext["energy_cost"]
-			if ext.has("description"):
-				base["desc"] = ext["description"]
-	return base
+	var d: Dictionary = GameState.get_astra(astra_id)
+	return {"name": d["name"], "element": "%s  -  %s" % [d["element"], d["short_effect"]], "damage": d["damage"] * maxi(int(d.get("sky_count", 0)), int(d["volley_count"])), "energy": d["energy_cost"], "cooldown": d["cooldown"], "color": d["color_primary"], "desc": d["description"]}
 
 
 func _sync_to_game_state() -> void:

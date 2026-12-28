@@ -24,6 +24,11 @@ var secondary_color: Color = Color(1.0, 0.55, 0.15)
 var vfx_spawner: Node = null
 var _elapsed: float = 0.0
 var _resolved: bool = false
+var velocity: Vector3 = Vector3.ZERO
+var hit_radius: float = 0.72
+var visual: String = "arrow"
+var _hit_point: Vector3 = Vector3.ZERO
+var _evaded: Array[Node] = []
 var _trail_mesh: MeshInstance3D = null
 
 
@@ -36,10 +41,14 @@ func setup(params: Dictionary) -> void:
 	damage = float(params.get("damage", 75.0))
 	is_crit = bool(params.get("is_crit", false))
 	vfx_spawner = params.get("vfx_spawner", null)
-	gravity_amount = float(params.get("gravity", 1.8))
+	gravity_amount = float(params.get("gravity", 0.0))
+	velocity = direction * speed
+	hit_radius = 0.72 if astra_id.is_empty() else 1.0
+	visual = str(params.get("visual", "arrow"))
 
 	if not astra_id.is_empty():
-		var gs: Node = get_node_or_null("/root/GameState")
+		# setup() runs before the node enters the tree, so go through the main loop.
+		var gs: Node = (Engine.get_main_loop() as SceneTree).root.get_node_or_null("GameState")
 		if gs and gs.has_method("get_astra"):
 			astra_data = gs.get_astra(astra_id)
 		if not astra_data.is_empty():
@@ -47,28 +56,16 @@ func setup(params: Dictionary) -> void:
 			secondary_color = astra_data.get("color_secondary", secondary_color)
 			is_homing = bool(astra_data.get("homing", false))
 			aoe_radius = float(astra_data.get("aoe_radius", 0.0))
-			gravity_amount = 0.35 if is_homing else 0.75
-			if astra_id == "brahmastra" or astra_id == "indrastra":
-				gravity_amount = 0.25
+			homing_turn_rate = float(astra_data.get("turn_rate", 3.2))
 	else:
 		visual_color = params.get("color", Color(0.95, 0.82, 0.38))
 		secondary_color = Color(1.0, 0.94, 0.68)
 
 
 func _ready() -> void:
-	monitoring = true
+	monitoring = false
 	monitorable = false
-	collision_layer = 0
-	collision_mask = 1 | 2
-
-	var col := CollisionShape3D.new()
-	var sphere := SphereShape3D.new()
-	sphere.radius = 0.65 if not astra_id.is_empty() else 0.38
-	col.shape = sphere
-	add_child(col)
-
 	_build_visuals()
-	body_entered.connect(_on_body_entered)
 	_orient_along_direction()
 
 
@@ -80,10 +77,18 @@ func _build_visuals() -> void:
 		if packed:
 			var inst := packed.instantiate()
 			inst.name = "ArrowModel"
-			# blender-assets exports arrow.glb with tip pointing -Z in Godot
+			if visual == "boulder":
+				inst.free()
+				inst = (load("res://assets/models/battle_rock.glb") as PackedScene).instantiate()
+				inst.name = "Boulder"
+				inst.scale = Vector3.ONE * 0.62
+				add_child(inst)
+				return
+			# arrow.glb is exported with its tip pointing -Z
 			if not astra_id.is_empty():
 				inst.scale = Vector3(1.35, 1.35, 1.35)
 			add_child(inst)
+			ArrowLook.apply(inst)
 			added_model = true
 
 	if not added_model:
@@ -191,22 +196,69 @@ func _physics_process(delta: float) -> void:
 		_detonate(global_position, null)
 		return
 
-	if is_homing and is_instance_valid(target_node):
-		var target_pos: Vector3 = target_node.global_position + Vector3(0, 1.35, 0)
+	if is_homing and is_instance_valid(target_node) and not bool(target_node.get("is_dead")):
+		var target_pos: Vector3 = target_node.global_position + Vector3(0, 1.25, 0)
 		var desired_dir: Vector3 = (target_pos - global_position).normalized()
-		direction = direction.slerp(desired_dir, clamp(homing_turn_rate * delta, 0.0, 1.0)).normalized()
+		velocity = velocity.normalized().slerp(desired_dir, clampf(homing_turn_rate * delta, 0.0, 1.0)).normalized() * speed
+	velocity.y -= gravity_amount * delta
+	var from: Vector3 = global_position
+	var to: Vector3 = from + velocity * delta
+	direction = velocity.normalized()
 
-	var vel: Vector3 = direction * speed
-	vel.y -= gravity_amount * _elapsed * 2.2
-	global_position += vel * delta
-	if vel.length_squared() > 0.001:
-		direction = vel.normalized()
+	# Swept test against every archer's body so fast arrows can never skip through.
+	var victim := _sweep_archers(from, to)
+	if victim != null:
+		global_position = _hit_point
+		_detonate(_hit_point, victim)
+		return
+	if to.y <= 0.06:
+		var t: float = clampf((from.y - 0.06) / maxf(from.y - to.y, 0.0001), 0.0, 1.0)
+		global_position = from.lerp(to, t)
 		_orient_along_direction()
-
-	# Ground impact check
-	if global_position.y <= 0.12:
-		global_position.y = 0.12
+		_leave_stuck_arrow()
 		_detonate(global_position, null)
+		return
+	global_position = to
+	_orient_along_direction()
+
+
+func _sweep_archers(from: Vector3, to: Vector3) -> Node:
+	for a in get_tree().get_nodes_in_group("archers"):
+		if a == owner_archer or bool(a.get("is_dead")):
+			continue
+		var foot: Vector3 = a.global_position
+		var pts := Geometry3D.get_closest_points_between_segments(from, to, foot + Vector3(0, 0.45, 0), foot + Vector3(0, 1.72, 0))
+		if pts[0].distance_to(pts[1]) > hit_radius:
+			continue
+		if bool(a.get("is_dodging")):
+			# A roll slips past the shot; the archer is rewarded once per projectile.
+			if not _evaded.has(a):
+				_evaded.append(a)
+				if a.has_method("on_evaded"):
+					a.on_evaded()
+			continue
+		_hit_point = pts[0]
+		return a
+	return null
+
+
+## Plain arrows that miss stay planted in the dirt for a while.
+func _leave_stuck_arrow() -> void:
+	if not astra_id.is_empty() or not has_node("ArrowModel"):
+		return
+	var old := get_tree().get_nodes_in_group("stuck_arrows")
+	if old.size() >= 24:
+		old[0].queue_free()
+	var model := get_node("ArrowModel") as Node3D
+	var xf := model.global_transform
+	remove_child(model)
+	get_parent().add_child(model)
+	model.global_transform = xf.translated(direction * -0.25)
+	model.add_to_group("stuck_arrows")
+	var tw := model.create_tween()
+	tw.tween_interval(14.0)
+	tw.tween_property(model, "position:y", model.position.y - 1.2, 1.5)
+	tw.tween_callback(model.queue_free)
 
 
 func _orient_along_direction() -> void:
@@ -217,17 +269,6 @@ func _orient_along_direction() -> void:
 		look_at(target_look, Vector3.RIGHT)
 	else:
 		look_at(target_look, Vector3.UP)
-
-
-func _on_body_entered(body: Node) -> void:
-	if _resolved:
-		return
-	if body == owner_archer:
-		return
-	if body.is_in_group("archers") or body.has_method("apply_hit"):
-		_detonate(global_position, body)
-	elif body is StaticBody3D:
-		_detonate(global_position, null)
 
 
 func _detonate(pos: Vector3, direct_target: Node) -> void:
@@ -247,7 +288,7 @@ func _detonate(pos: Vector3, direct_target: Node) -> void:
 
 	var hit_any := false
 	if direct_target != null and direct_target.has_method("apply_hit"):
-		direct_target.apply_hit(damage, astra_id, astra_data, global_position, direction, is_crit, owner_archer)
+		direct_target.apply_hit(damage, astra_id, astra_data, pos, direction, is_crit, owner_archer)
 		hit_target.emit(direct_target, damage, astra_id, pos)
 		hit_any = true
 
@@ -256,7 +297,7 @@ func _detonate(pos: Vector3, direct_target: Node) -> void:
 		var tree := get_tree()
 		if tree:
 			for candidate in tree.get_nodes_in_group("archers"):
-				if candidate == owner_archer or candidate == direct_target:
+				if candidate == owner_archer or candidate == direct_target or bool(candidate.get("is_dodging")):
 					continue
 				if candidate.has_method("apply_hit"):
 					var dist: float = candidate.global_position.distance_to(pos)

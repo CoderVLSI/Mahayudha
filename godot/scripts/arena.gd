@@ -26,6 +26,7 @@ var match_active: bool = false
 var match_ended: bool = false
 var is_paused: bool = false
 var _low_time_voice_played: bool = false
+var _rematch_asked: bool = false
 
 # Camera & crosshair feel
 var _cam_shake: float = 0.0
@@ -78,12 +79,58 @@ func _ready() -> void:
 					a.play_narrator("battle_start")
 		)
 
+	# The arena keeps running while paused so it can un-pause; the battle does not.
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for n in [player_archer, opponent_archer, projectile_root, vfx_spawner]:
+		if n:
+			n.process_mode = Node.PROCESS_MODE_PAUSABLE
+	_set_combat_input(true)
+	if hud and hud.has_method("show_feedback"):
+		hud.show_feedback("HOLD FIRE TO DRAW  -  RELEASE ON THE FLASH FOR A PERFECT SHOT" if hud.is_touch_mode() else "MOUSE TO AIM  -  HOLD LEFT BUTTON, RELEASE ON THE FLASH", Color(0.97, 0.92, 0.8), 4.5)
+
 	match_active = true
 	match_ended = false
 	if player_archer:
 		player_archer.match_active = true
 	if opponent_archer:
 		opponent_archer.match_active = true
+
+
+## Combat captures the mouse on desktop; on touch it stops fingers from faking
+## mouse clicks (which used to fire the bow whenever the joystick was touched).
+func _set_combat_input(active: bool) -> void:
+	if hud and hud.has_method("is_touch_mode") and hud.is_touch_mode():
+		Input.emulate_mouse_from_touch = not active
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if active else Input.MOUSE_MODE_VISIBLE
+	if not active:
+		if hud and hud.has_method("release_all_touches"):
+			hud.release_all_touches()
+		if is_instance_valid(player_archer):
+			player_archer.set_fire_held(false)
+
+
+func _exit_tree() -> void:
+	if get_tree():
+		get_tree().paused = false
+	Input.emulate_mouse_from_touch = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		if match_active and not is_paused and DisplayServer.get_name() != "headless":
+			_toggle_pause()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_toggle_pause()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and match_active and not is_paused and not (hud and hud.has_method("is_touch_mode") and hud.is_touch_mode()):
+		# Slower while drawing for precise shots.
+		var sens: float = 0.55 if player_archer and player_archer.is_drawing else 0.8
+		_on_aim_dragged_2d(event.relative * sens)
 
 
 func _setup_environment() -> void:
@@ -500,6 +547,8 @@ func _spawn_archers() -> void:
 	var is_host: bool = bool(gs.get("is_multiplayer_host")) if gs else true
 
 	var opp_astras: Array = ["agneyastra", "varunastra", "nagastra", "indrastra", "brahmastra"]
+	if gs and gs.HERO_ASTRAS.has(opp_char_id):
+		opp_astras = gs.HERO_ASTRAS[opp_char_id]
 
 	player_archer = ArcherScript.new()
 	player_archer.name = "PlayerArcher"
@@ -528,6 +577,9 @@ func _spawn_archers() -> void:
 	opponent_archer.astra_cast.connect(_on_any_astra_cast)
 	player_archer.fired_arrow.connect(_on_player_fired_arrow)
 	player_archer.took_damage.connect(_on_player_took_damage)
+	player_archer.perfect_shot.connect(func(_a: Node) -> void: _feedback("PERFECT!", Color(1.0, 0.93, 0.55)))
+	player_archer.evaded.connect(func(_a: Node) -> void: _feedback("EVADED  +ENERGY", Color(0.55, 0.9, 1.0)))
+	opponent_archer.evaded.connect(func(_a: Node) -> void: _feedback("DODGED", Color(0.85, 0.85, 0.9)))
 	opponent_archer.took_damage.connect(_on_opponent_took_damage)
 	player_archer.defeated.connect(_on_archer_defeated)
 	opponent_archer.defeated.connect(_on_archer_defeated)
@@ -570,9 +622,13 @@ func _bind_hud() -> void:
 	if hud.has_signal("astra_button_pressed"):
 		hud.astra_button_pressed.connect(func(slot: int): if player_archer: player_archer.trigger_astra(slot))
 	if hud.has_signal("fire_pressed"):
-		hud.fire_pressed.connect(func(): if player_archer: player_archer.trigger_draw_start())
+		hud.fire_pressed.connect(func(): if player_archer: player_archer.set_fire_held(true))
 	if hud.has_signal("fire_released"):
-		hud.fire_released.connect(func(): if player_archer: player_archer.trigger_draw_release())
+		hud.fire_released.connect(func(): if player_archer: player_archer.set_fire_held(false))
+	if hud.has_signal("pause_pressed"):
+		hud.pause_pressed.connect(_toggle_pause)
+	if hud.has_signal("touch_detected"):
+		hud.touch_detected.connect(func(): _set_combat_input(match_active and not is_paused))
 	if hud.has_signal("reload_pressed"):
 		hud.reload_pressed.connect(func(): if player_archer: player_archer.trigger_reload())
 	if hud.has_signal("dodge_pressed"):
@@ -611,7 +667,9 @@ func _connect_network_signals() -> void:
 	if nc.has_signal("opponent_disconnected"):
 		nc.opponent_disconnected.connect(_on_remote_disconnected)
 	if nc.has_signal("rematch_requested"):
-		nc.rematch_requested.connect(func(_d = null): _on_rematch_requested())
+		nc.rematch_requested.connect(_on_remote_rematch)
+	if nc.has_signal("match_over_received"):
+		nc.match_over_received.connect(_on_remote_match_over)
 
 
 func _process(delta: float) -> void:
@@ -622,7 +680,7 @@ func _process(delta: float) -> void:
 	_update_crosshair_aim(delta)
 	_update_sky_mood(delta)
 
-	if match_active and not match_ended and not is_paused:
+	if match_active and not match_ended and not get_tree().paused:
 		time_remaining = max(0.0, time_remaining - delta)
 		if hud and hud.has_method("update_timer"):
 			hud.update_timer(time_remaining)
@@ -632,6 +690,11 @@ func _process(delta: float) -> void:
 				player_archer.display_name, player_archer.hp,
 				opponent_archer.display_name, opponent_archer.hp,
 			]
+		if not _low_time_voice_played and time_remaining <= 30.0:
+			_low_time_voice_played = true
+			var audio := get_node_or_null("/root/AudioManager")
+			if audio and audio.has_method("play_narrator"):
+				audio.play_narrator("low_time")
 		if time_remaining <= 0.0:
 			_resolve_timeout_winner()
 
@@ -651,7 +714,8 @@ func _update_camera(delta: float) -> void:
 	_cam_orbit_time += delta
 	_aim_idle_timer += delta
 	# Gentle soft re-center toward opponent only when user hasn't dragged recently
-	if _aim_idle_timer > 1.8:
+	var touch: bool = hud != null and hud.has_method("is_touch_mode") and hud.is_touch_mode()
+	if touch and _aim_idle_timer > 2.2 and not player_archer.is_drawing:
 		camera_yaw_offset = lerp(camera_yaw_offset, 0.0, clamp(1.1 * delta, 0.0, 1.0))
 		camera_pitch_offset = lerp(camera_pitch_offset, 0.0, clamp(0.85 * delta, 0.0, 1.0))
 
@@ -663,7 +727,7 @@ func _update_camera(delta: float) -> void:
 		to_opp.y = 0.0
 		if to_opp.length_squared() > 0.1:
 			back_dir = -to_opp.normalized()
-		look_target = player_archer.global_position.lerp(opponent_archer.global_position, 0.55) + Vector3(0, 1.55, 0)
+		look_target = opponent_archer.global_position + Vector3(0, 1.3, 0)
 
 	# Rotate camera back vector by player yaw offset & compute forward aim direction
 	var rotated_back: Vector3 = back_dir.rotated(Vector3.UP, camera_yaw_offset).normalized()
@@ -676,9 +740,10 @@ func _update_camera(delta: float) -> void:
 	camera.global_position = camera.global_position.lerp(desired_pos, clamp(8.5 * delta, 0.0, 1.0))
 
 	# Aim target responds directly to yaw & pitch offsets so center crosshair steers smoothly
-	var forward_aim: Vector3 = (-rotated_back).rotated(right_vec, camera_pitch_offset).normalized()
-	var dist_to_focus: float = max(14.0, player_archer.global_position.distance_to(look_target))
-	var steered_look: Vector3 = player_archer.global_position + Vector3(0, 1.65, 0) + forward_aim * dist_to_focus
+	# With no offset the crosshair rests on the opponent's chest; offsets steer around it.
+	var rest: Vector3 = (look_target - camera.global_position).rotated(Vector3.UP, camera_yaw_offset)
+	var side: Vector3 = rest.cross(Vector3.UP).normalized()
+	var steered_look: Vector3 = camera.global_position + rest.rotated(side, camera_pitch_offset)
 
 	# Camera shake decay
 	if _cam_shake > 0.0:
@@ -704,33 +769,37 @@ func _update_crosshair_aim(delta: float) -> void:
 
 	var ray_origin: Vector3 = camera.global_position
 	var ray_dir: Vector3 = (-camera.global_transform.basis.z).normalized()
-	var aim_point: Vector3 = ray_origin + ray_dir * 65.0
+	var reach: float = 65.0
+	if is_instance_valid(opponent_archer):
+		# Aim at the opponent's depth, so leading a runner puts the arrow where you point.
+		reach = maxf(6.0, (opponent_archer.global_position - ray_origin).dot(ray_dir))
+	var aim_point: Vector3 = ray_origin + ray_dir * reach
 	var is_locked_on: bool = false
 
 	# Intersect ground plane (y = 0) if aiming downward
 	if ray_dir.y < -0.02:
 		var t_ground: float = -ray_origin.y / ray_dir.y
-		if t_ground > 2.0 and t_ground < 95.0:
+		if t_ground > 2.0 and t_ground < reach:
 			aim_point = ray_origin + ray_dir * t_ground
 
 	# Soft aim-assist lock check against opponent torso sphere (feels crisp on mobile)
 	if is_instance_valid(opponent_archer) and not opponent_archer.is_dead:
-		var opp_center: Vector3 = opponent_archer.global_position + Vector3(0, 1.32, 0)
-		var to_opp: Vector3 = opp_center - ray_origin
-		var proj: float = to_opp.dot(ray_dir)
-		if proj > 2.0:
-			var closest_pt: Vector3 = ray_origin + ray_dir * proj
-			var perp_dist: float = closest_pt.distance_to(opp_center)
-			if perp_dist <= 1.85:
-				is_locked_on = true
-				aim_point = opp_center
+		# Snap to the nearest point on the body, keeping the height you aimed at (headshots count).
+		var foot: Vector3 = opponent_archer.global_position
+		var pts := Geometry3D.get_closest_points_between_segments(ray_origin, ray_origin + ray_dir * 90.0, foot + Vector3(0, 0.6, 0), foot + Vector3(0, 1.74, 0))
+		var magnet: float = 1.25 if hud and hud.has_method("is_touch_mode") and hud.is_touch_mode() else 0.8
+		if pts[0].distance_to(pts[1]) <= magnet:
+			is_locked_on = true
+			aim_point = pts[1]
+	player_archer.aim_target = opponent_archer if is_locked_on else null
+	player_archer.aim_assist_lead = 0.7 if hud and hud.has_method("is_touch_mode") and hud.is_touch_mode() else 0.5
 
 	if player_archer.has_method("set_aim_point"):
 		player_archer.set_aim_point(aim_point)
 
 	if hud and hud.has_method("update_crosshair"):
 		var draw_ratio: float = player_archer.get_draw_ratio() if player_archer.has_method("get_draw_ratio") else 0.0
-		hud.update_crosshair(draw_ratio, is_locked_on, _crosshair_tint)
+		hud.update_crosshair(draw_ratio, is_locked_on, _crosshair_tint, player_archer.is_perfect_window())
 
 
 func add_camera_shake(amount: float) -> void:
@@ -800,20 +869,46 @@ func _on_player_fired_arrow(origin: Vector3, dir: Vector3, power: float, astra_i
 			nc.send_fire_arrow(origin, dir, power, "")
 
 
-func _on_player_took_damage(_amount: float, _new_hp: float, source_astra_id: String) -> void:
+func _feedback(text: String, color: Color) -> void:
+	if hud and hud.has_method("show_feedback"):
+		hud.show_feedback(text, color)
+
+
+## Rising damage number at the point of impact.
+func _spawn_damage_number(target: Node3D, amount: float, crit: bool, head: bool) -> void:
+	var l := Label3D.new()
+	l.text = "%d%s" % [int(round(amount)), "!" if crit or head else ""]
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true
+	l.pixel_size = 0.0011
+	l.font_size = 46 if crit or head else 34
+	l.outline_size = 12
+	l.modulate = Color(1.0, 0.45, 0.2) if head else (Color(1.0, 0.86, 0.3) if crit else Color(1, 1, 1))
+	projectile_root.add_child(l)
+	l.global_position = target.global_position + Vector3(randf_range(-0.4, 0.4), 2.1, 0)
+	var tw := l.create_tween().set_parallel(true)
+	tw.tween_property(l, "position:y", l.position.y + 1.3, 0.85).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(l, "modulate:a", 0.0, 0.35).set_delay(0.5)
+	tw.tween_property(l, "outline_modulate:a", 0.0, 0.35).set_delay(0.5)
+	tw.chain().tween_callback(l.queue_free)
+
+
+func _on_player_took_damage(amount: float, _new_hp: float, source_astra_id: String) -> void:
 	add_camera_shake(0.85 if not source_astra_id.is_empty() else 0.25)
+	if hud and hud.has_method("flash_damage"):
+		hud.flash_damage(amount / 180.0)
 
 
-func _on_opponent_took_damage(amount: float, new_hp: float, source_astra_id: String) -> void:
+func _on_opponent_took_damage(amount: float, _new_hp: float, source_astra_id: String) -> void:
 	add_camera_shake(0.5 if not source_astra_id.is_empty() else 0.14)
 	if hud and hud.has_method("notify_hit_confirm"):
 		var was_crit: bool = bool(opponent_archer.get("last_hit_was_crit")) if opponent_archer else false
 		hud.notify_hit_confirm(was_crit)
-	var gs: Node = get_node_or_null("/root/GameState")
-	if gs and str(gs.get("game_mode")) == "multiplayer":
-		var nc: Node = get_node_or_null("/root/NetworkClient")
-		if nc and nc.has_method("send_hit"):
-			nc.send_hit(amount, new_hp)
+	var head: bool = opponent_archer.last_hit_was_headshot and source_astra_id.is_empty()
+	_spawn_damage_number(opponent_archer, amount, opponent_archer.last_hit_was_crit, head)
+	if head:
+		_feedback("HEADSHOT!", Color(1.0, 0.5, 0.25))
 
 
 func _on_archer_defeated(archer: Node) -> void:
@@ -839,6 +934,7 @@ func _resolve_timeout_winner() -> void:
 func _end_match(winner: String) -> void:
 	match_ended = true
 	match_active = false
+	_set_combat_input(false)
 	if player_archer:
 		player_archer.match_active = false
 	if opponent_archer:
@@ -869,7 +965,12 @@ func _end_match(winner: String) -> void:
 		var is_victory: bool = (winner == "player")
 		var w_name: String = player_archer.display_name if is_victory else (opponent_archer.display_name if winner == "opponent" else "Draw")
 		var subtitle: String = "%s vs %s" % [player_archer.display_name, opponent_archer.display_name]
-		hud.show_match_result(is_victory, w_name, subtitle)
+		var st: Dictionary = player_archer.stats
+		subtitle += "\nArrows %d   Accuracy %d%%   Headshots %d\nPerfect shots %d   Evades %d   Damage %d" % [st["fired"], int(round(100.0 * st["hit"] / maxf(1.0, st["fired"]))), st["headshots"], st["perfect"], st["evaded"], int(st["damage"])]
+		# Let the killing blow and victory pose land before the card covers them.
+		get_tree().create_timer(1.6).timeout.connect(func() -> void:
+			if is_instance_valid(self) and is_instance_valid(hud):
+				hud.show_match_result(is_victory, w_name, subtitle))
 	elif _fallback_status_label:
 		_fallback_status_label.text = "MATCH OVER — WINNER: %s" % winner.to_upper()
 
@@ -896,7 +997,7 @@ func _on_remote_cast_astra(data: Dictionary) -> void:
 	var origin: Vector3 = _to_vec3(data.get("origin", opponent_archer.global_position + Vector3(0, 1.5, 0)))
 	var target: Vector3 = _to_vec3(data.get("target", player_archer.global_position))
 	var dir: Vector3 = (target - origin).normalized()
-	opponent_archer.spawn_remote_shot(origin, dir, 1.2, astra_id)
+	opponent_archer.spawn_remote_shot(origin, dir, 1.2, astra_id, (target - origin).length())
 	var gs: Node = get_node_or_null("/root/GameState")
 	var a_name: String = str(gs.get_astra(astra_id).get("name", astra_id.capitalize())) if gs else astra_id.capitalize()
 	var accent: Color = gs.get_astra(astra_id).get("color_primary", Color(1.0, 0.82, 0.30)) if gs else Color(1.0, 0.82, 0.30)
@@ -910,6 +1011,21 @@ func _on_remote_hit(data: Dictionary) -> void:
 		_on_player_stats_changed(player_archer.hp, player_archer.max_hp, player_archer.energy, player_archer.max_energy, player_archer.quiver, player_archer.max_quiver)
 		if player_archer.hp <= 0.0 and not match_ended:
 			_end_match("opponent")
+
+
+func _on_remote_match_over(data: Dictionary) -> void:
+	if match_ended:
+		return
+	# The sender names the winner from their own side.
+	var w: String = str(data.get("winner_id", ""))
+	_end_match({"player": "opponent", "opponent": "player"}.get(w, "draw"))
+
+
+func _on_remote_rematch(data: Dictionary) -> void:
+	if bool(data.get("both_ready", false)):
+		get_tree().reload_current_scene()
+	elif not _rematch_asked:
+		_feedback("OPPONENT WANTS A REMATCH", Color(1.0, 0.86, 0.4))
 
 
 func _on_remote_disconnected() -> void:
@@ -929,11 +1045,22 @@ func _toggle_pause() -> void:
 	if match_ended:
 		return
 	is_paused = not is_paused
+	_set_combat_input(not is_paused)
+	# An online duel cannot stop for one player; only the menu opens.
+	var gs: Node = get_node_or_null("/root/GameState")
+	get_tree().paused = is_paused and not (gs and str(gs.get("game_mode")) == "multiplayer")
 	if hud and hud.has_method("set_paused"):
 		hud.set_paused(is_paused)
 
 
 func _on_rematch_requested() -> void:
+	var gs: Node = get_node_or_null("/root/GameState")
+	var nc: Node = get_node_or_null("/root/NetworkClient")
+	if gs and str(gs.get("game_mode")) == "multiplayer" and nc and nc.is_ws_connected():
+		_rematch_asked = true
+		_feedback("WAITING FOR OPPONENT...", Color(1.0, 0.86, 0.4))
+		nc.send_rematch()
+		return
 	get_tree().reload_current_scene()
 
 
