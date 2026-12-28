@@ -15,6 +15,7 @@ Last updated 2026-12-28. Read this first, then `README.md`.
 - **Antigravity's assets** (branch `antigravity-assets`, 146 files) are fitted by `tools/world/fit_antigravity.py`: 8 astra icons, 70 voices, 42 sounds, ambience, fonts, ground/rock/stone/cloth textures, sky, rocks.
 - New world: `battlefield.gd` (mountains, grass, surfaces), `battle_ground.gdshader`, sky photograph.
 - **Main menu**: `menu_stage.gd` (live battlefield, one camera shot per menu line, slow tour when idle), `menu_item.gd`, `main_menu.gd`.
+- **Warriors, Astras, Play with a friend**: `epic_screen.gd` is their base; `epic_ui.gd` (panels, buttons, lettering) and `epic_tile.gd` (pictures to pick) are the shared look. All screens use one `MenuStage`, which is handed from screen to screen (`claim` / `park`); `MODES` says where the heroes stand per screen. Heroes load in the background with `set_hero`.
 - Difficulty Easy/Normal/Hard for both modes (`GameState.difficulty`, `archer.gd` `ai_skill`). Archer health is 1.6 times what it was.
 
 ### Tests (all pass)
@@ -24,13 +25,13 @@ Last updated 2026-12-28. Read this first, then `README.md`.
 | `res://tests/playtest.gd -- matches=0` | 93 checks |
 | `res://tests/playtest.gd -- level=1 matches=8` (0 easy, 1 normal, 2 hard) | bot wins 8/8, 6/8, 2/8; about 25 s a duel |
 | `res://tests/mace_playtest.gd` | 38 checks |
-| `res://tests/menu_test.gd` | 12 checks |
+| `res://tests/menu_test.gd` | 32 checks, all menu screens |
+| `tools/online_test.sh` | a real online duel on one machine: local server and two copies of the game |
 | `cd backend && python -m pytest` | 5 tests |
 
 ### Not done
 
 - Antigravity did not deliver 28 files: icons `astra_vasavishakti` and `mahayudha_emblem`; all 10 of `fx/`; 4 backgrounds and 2 app icons; models banyan, chariot, chariot_broken, palace, war_tent, weapon_rack; 4 music tracks. **There is no music.**
-- Character, astra and lobby screens still have the old flat look.
 - Never tested: a two-player online duel, a real phone (speed, heat, touch feel).
 - Five hero portraits show the older designs. Offer to change them, do not change unasked.
 

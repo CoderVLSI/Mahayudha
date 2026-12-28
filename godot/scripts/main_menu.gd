@@ -17,6 +17,7 @@ const EMERALD := Color(0.14, 0.74, 0.44, 1.0)
 const LEVELS := ["EASY", "NORMAL", "HARD"]
 
 var _stage: MenuStage
+var _ui: Control
 var _items: Array[MenuItem] = []
 var _caption: Label
 var _caption_title: Label
@@ -46,15 +47,18 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	_stage = MenuStage.new()
-	add_child(_stage)
+	_stage = MenuStage.claim(self, "menu")
+	_ui = Control.new()
+	_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_ui)
 
 	var shade := ColorRect.new()
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shade.material = ShaderMaterial.new()
 	shade.material.shader = load("res://shaders/menu_shade.gdshader")
-	add_child(shade)
+	_ui.add_child(shade)
 
 	var col := VBoxContainer.new()
 	col.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
@@ -65,7 +69,7 @@ func _build_ui() -> void:
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_theme_constant_override("separation", 2)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(col)
+	_ui.add_child(col)
 
 	var title := Label.new()
 	title.text = "MAHAYUDHA"
@@ -136,7 +140,7 @@ func _build_caption() -> void:
 	box.offset_right = -56
 	box.offset_bottom = -36
 	box.add_theme_constant_override("separation", 2)
-	add_child(box)
+	_ui.add_child(box)
 	_caption_title = Label.new()
 	_caption_title.add_theme_font_size_override("font_size", 24)
 	_caption_title.add_theme_color_override("font_color", GOLD_BRIGHT)
@@ -176,19 +180,18 @@ func _open() -> void:
 	_caption_title.text = "ARCHERY DUEL"
 	var gs := get_node("/root/GameState")
 	_caption.text = "%s  vs  %s" % [_get_char_name(gs, gs.selected_player_char, "Arjuna"), _get_char_name(gs, gs.selected_opponent_char, "Karna")]
+	_curtain.color.a = 1.0 if _stage.fresh else 0.0
 	create_tween().tween_property(_curtain, "color:a", 0.0, 1.1).set_delay(0.1)
 	for i in _items.size():
 		_items[i].modulate.a = 0.0
 		create_tween().tween_property(_items[i], "modulate:a", 1.0, 0.45).set_delay(0.35 + i * 0.07)
 
 
-func _go(scene: String, wait := 0.3) -> void:
+func _go(scene: String) -> void:
 	if _leaving:
 		return
 	_leaving = true
-	var tw := create_tween()
-	tw.tween_property(_curtain, "color:a", 1.0, wait)
-	tw.tween_callback(func() -> void: get_tree().change_scene_to_file(scene))
+	EpicScreen.leave(self, _stage, _ui, scene)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -198,6 +201,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_items[0].grab_focus()
 		elif has_node("MaceSelect"):
 			get_node("MaceSelect").queue_free()
+		get_viewport().set_input_as_handled()
 
 
 func _build_settings_modal() -> void:
@@ -360,7 +364,7 @@ func _on_play_solo_pressed() -> void:
 	if _stage.archer and _stage.archer.pose.nocked:
 		_play_sfx("bow_release")
 	_stage.loose_arrow()
-	_go("res://scenes/arena.tscn", 0.5)
+	_go("arena")
 
 
 func _on_mace_pressed() -> void:
@@ -372,17 +376,17 @@ func _on_mace_pressed() -> void:
 
 func _on_characters_pressed() -> void:
 	_play_sfx("ui_click")
-	_go("res://scenes/char_select.tscn")
+	_go("char_select")
 
 
 func _on_astras_pressed() -> void:
 	_play_sfx("ui_click")
-	_go("res://scenes/astra_select.tscn")
+	_go("astra_select")
 
 
 func _on_multiplayer_pressed() -> void:
 	_play_sfx("ui_click")
-	_go("res://scenes/multiplayer_lobby.tscn")
+	_go("multiplayer_lobby")
 
 
 func _on_settings_pressed() -> void:
