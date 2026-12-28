@@ -1,0 +1,124 @@
+{
+  "assets": [
+    {
+      "file": "portrait_arjuna.png",
+      "category": "portrait",
+      "width": 512,
+      "height": 512,
+      "bytes": 397672,
+      "source": "generate_image"
+    },
+    {
+      "file": "portrait_karna.png",
+      "category": "portrait",
+      "width": 512,
+      "height": 512,
+      "bytes": 384556,
+      "source": "generate_image"
+    },
+    {
+      "file": "portrait_bhishmacharya.png",
+      "category": "portrait",
+      "width": 512,
+      "height": 512,
+      "bytes": 394286,
+      "source": "generate_image"
+    },
+    {
+      "file": "portrait_dronacharya.png",
+      "category": "portrait",
+      "width": 512,
+      "height": 512,
+      "bytes": 426442,
+      "source": "generate_image"
+    },
+    {
+      "file": "portrait_kripacharya.png",
+      "category": "portrait",
+      "width": 512,
+      "height": 512,
+      "bytes": 392820,
+      "source": "generate_image"
+    },
+    {
+      "file": "astra_agneyastra.png",
+      "category": "astra",
+      "width": 512,
+      "height": 512,
+      "bytes": 357784,
+      "source": "generate_image"
+    },
+    {
+      "file": "astra_varunastra.png",
+      "category": "astra",
+      "width": 512,
+      "height": 512,
+      "bytes": 359063,
+      "source": "generate_image"
+    },
+    {
+      "file": "astra_nagastra.png",
+      "category": "astra",
+      "width": 512,
+      "height": 512,
+      "bytes": 431881,
+      "source": "generate_image"
+    },
+    {
+      "file": "astra_indrastra.png",
+      "category": "astra",
+      "width": 512,
+      "height": 512,
+      "bytes": 394578,
+      "source": "generate_image"
+    },
+    {
+      "file": "astra_brahmastra.png",
+      "category": "astra",
+      "width": 512,
+      "height": 512,
+      "bytes": 443888,
+      "source": "generate_image"
+    },
+    {
+      "file": "astra_pashupatastra.png",
+      "category": "astra",
+      "width": 512,
+      "height": 512,
+      "bytes": 400394,
+      "source": "generate_image"
+    },
+    {
+      "file": "astra_narayanastra.png",
+      "category": "astra",
+      "width": 512,
+      "height": 512,
+      "bytes": 467274,
+      "source": "generate_image"
+    },
+    {
+      "file": "astra_vajrastra.png",
+      "category": "astra",
+      "width": 512,
+      "height": 512,
+      "bytes": 151934,
+      "source": "procedural_fallback_quota"
+    },
+    {
+      "file": "mahayudha_logo.png",
+      "category": "ui_emblem",
+      "width": 1024,
+      "height": 576,
+      "bytes": 229495,
+      "source": "procedural_fallback_quota"
+    },
+    {
+      "file": "icon_quiver.png",
+      "category": "ui_icon",
+      "width": 512,
+      "height": 512,
+      "bytes": 105064,
+      "source": "procedural_fallback_quota"
+    }
+  ]
+}

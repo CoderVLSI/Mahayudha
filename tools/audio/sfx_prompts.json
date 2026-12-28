@@ -1,0 +1,91 @@
+{
+  "version": "1.0.0",
+  "sample_rate": 22050,
+  "providers": [
+    "procedural",
+    "backend_proxy",
+    "elevenlabs"
+  ],
+  "default_endpoints": {
+    "backend_proxy": "http://localhost:8080/api/sfx/generate",
+    "elevenlabs": "https://api.elevenlabs.io/v1/sound-generation"
+  },
+  "sfx": {
+    "bow_draw": {
+      "duration_seconds": 0.45,
+      "prompt": "taut wooden war bow creaking as bowstring is drawn tightly, rising tension, clean game foley"
+    },
+    "bow_release": {
+      "duration_seconds": 0.25,
+      "prompt": "crisp heavy bowstring twang and wooden snap releasing a war arrow, punchy game sfx"
+    },
+    "arrow_whoosh": {
+      "duration_seconds": 0.35,
+      "prompt": "high speed feathered arrow flying past with Doppler wind whoosh"
+    },
+    "hit_impact": {
+      "duration_seconds": 0.30,
+      "prompt": "heavy arrow hitting armor with punchy thud and brief metallic ring"
+    },
+    "hit_shield": {
+      "duration_seconds": 0.40,
+      "prompt": "sharp resonant brass shield deflection clang against arrow"
+    },
+    "astra_agneyastra": {
+      "duration_seconds": 1.35,
+      "prompt": "roaring sacred fire pillar whoosh with blazing crackling flames, epic fantasy spell"
+    },
+    "astra_varunastra": {
+      "duration_seconds": 1.40,
+      "prompt": "surging tidal water wave sweep with crystalline mystical chime, epic fantasy spell"
+    },
+    "astra_nagastra": {
+      "duration_seconds": 1.35,
+      "prompt": "mystic emerald serpent hiss with low resonant coiled energy pulse, dark fantasy spell"
+    },
+    "astra_indrastra": {
+      "duration_seconds": 1.25,
+      "prompt": "sharp sky thunder crack with electric lightning crackle, epic fantasy spell"
+    },
+    "astra_brahmastra": {
+      "duration_seconds": 2.40,
+      "prompt": "deep cosmic drone rising into radiant divine beam and massive resonant boom, ultimate spell"
+    },
+    "astra_pashupatastra": {
+      "duration_seconds": 1.75,
+      "prompt": "crimson violet divine energy surge with roaring vortex and metallic bell overtone"
+    },
+    "astra_narayanastra": {
+      "duration_seconds": 1.80,
+      "prompt": "celestial choir chord burst followed by rapid radiant volley of divine arrows"
+    },
+    "astra_vajrastra": {
+      "duration_seconds": 1.30,
+      "prompt": "shattering diamond thunderbolt strike with intense sub bass and bright electric tail"
+    },
+    "ui_click": {
+      "duration_seconds": 0.12,
+      "prompt": "crisp antique gold metallic UI click sound"
+    },
+    "ui_hover": {
+      "duration_seconds": 0.08,
+      "prompt": "soft delicate brass UI hover chime"
+    },
+    "ui_select": {
+      "duration_seconds": 0.26,
+      "prompt": "resonant golden temple bell UI confirm chime"
+    },
+    "conch_start": {
+      "duration_seconds": 1.90,
+      "prompt": "ancient Indian Shankha conch shell horn battle call blowing firmly across a plain"
+    },
+    "conch_victory": {
+      "duration_seconds": 2.40,
+      "prompt": "triumphant Indian Shankha conch shell horn fanfare with rich brassy harmonics"
+    },
+    "conch_defeat": {
+      "duration_seconds": 2.20,
+      "prompt": "somber descending Indian Shankha conch shell horn call echoing across a battlefield"
+    }
+  }
+}

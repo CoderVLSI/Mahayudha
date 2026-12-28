@@ -1,0 +1,19 @@
+# Keep vendor/ unignored for Cloud Run --no-build deployment
+!vendor/
+!vendor/**
+
+# Exclude VCS, local envs, caches, tests, and dev docs
+.git/
+.gitignore
+.env*
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.cache/
+test_*.py
+*.md
+Dockerfile*
+requirements*.txt

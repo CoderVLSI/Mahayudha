@@ -1,0 +1,235 @@
+{
+  "generator": "tools/blender/export_all.py",
+  "output_dir": "godot/assets/models",
+  "coordinate_convention": "Godot 4 Y-up, -Z forward, grounded at Y=0 (except arrow centered)",
+  "assets": [
+    {
+      "name": "arjuna",
+      "file": "arjuna.glb",
+      "category": "archer",
+      "file_bytes": 226104,
+      "file_kb": 220.8,
+      "triangles": 11400,
+      "vertices": 5924,
+      "bounding_height": 2.5171,
+      "dimensions_xyz_godot": [
+        1.1111,
+        2.5171,
+        1.8353
+      ]
+    },
+    {
+      "name": "karna",
+      "file": "karna.glb",
+      "category": "archer",
+      "file_bytes": 217536,
+      "file_kb": 212.44,
+      "triangles": 10912,
+      "vertices": 5690,
+      "bounding_height": 2.5521,
+      "dimensions_xyz_godot": [
+        1.1659,
+        2.5521,
+        1.8354
+      ]
+    },
+    {
+      "name": "bhishmacharya",
+      "file": "bhishmacharya.glb",
+      "category": "archer",
+      "file_bytes": 227196,
+      "file_kb": 221.87,
+      "triangles": 11448,
+      "vertices": 5954,
+      "bounding_height": 2.7354,
+      "dimensions_xyz_godot": [
+        1.1842,
+        2.7354,
+        1.8354
+      ]
+    },
+    {
+      "name": "dronacharya",
+      "file": "dronacharya.glb",
+      "category": "archer",
+      "file_bytes": 223376,
+      "file_kb": 218.14,
+      "triangles": 11264,
+      "vertices": 5842,
+      "bounding_height": 2.4548,
+      "dimensions_xyz_godot": [
+        1.0929,
+        2.4548,
+        1.8353
+      ]
+    },
+    {
+      "name": "kripacharya",
+      "file": "kripacharya.glb",
+      "category": "archer",
+      "file_bytes": 210388,
+      "file_kb": 205.46,
+      "triangles": 10528,
+      "vertices": 5484,
+      "bounding_height": 2.4776,
+      "dimensions_xyz_godot": [
+        1.0746,
+        2.4776,
+        1.8353
+      ]
+    },
+    {
+      "name": "arrow",
+      "file": "arrow.glb",
+      "category": "projectile",
+      "file_bytes": 8252,
+      "file_kb": 8.06,
+      "triangles": 152,
+      "vertices": 92,
+      "bounding_height": 0.0861,
+      "dimensions_xyz_godot": [
+        0.0746,
+        0.0861,
+        1.12
+      ]
+    },
+    {
+      "name": "war_tent_red",
+      "file": "war_tent_red.glb",
+      "category": "prop",
+      "file_bytes": 45860,
+      "file_kb": 44.79,
+      "triangles": 1972,
+      "vertices": 1090,
+      "bounding_height": 5.38,
+      "dimensions_xyz_godot": [
+        6.7824,
+        5.38,
+        6.792
+      ]
+    },
+    {
+      "name": "war_tent_blue",
+      "file": "war_tent_blue.glb",
+      "category": "prop",
+      "file_bytes": 45864,
+      "file_kb": 44.79,
+      "triangles": 1972,
+      "vertices": 1090,
+      "bounding_height": 5.38,
+      "dimensions_xyz_godot": [
+        6.7824,
+        5.38,
+        6.792
+      ]
+    },
+    {
+      "name": "battle_chariot",
+      "file": "battle_chariot.glb",
+      "category": "prop",
+      "file_bytes": 55528,
+      "file_kb": 54.23,
+      "triangles": 2764,
+      "vertices": 1456,
+      "bounding_height": 3.8,
+      "dimensions_xyz_godot": [
+        2.52,
+        3.8,
+        5.0855
+      ]
+    },
+    {
+      "name": "kurukshetra_palace",
+      "file": "kurukshetra_palace.glb",
+      "category": "prop",
+      "file_bytes": 36328,
+      "file_kb": 35.48,
+      "triangles": 1352,
+      "vertices": 772,
+      "bounding_height": 22.8,
+      "dimensions_xyz_godot": [
+        36.7749,
+        22.8,
+        12.55
+      ]
+    },
+    {
+      "name": "banyan_tree",
+      "file": "banyan_tree.glb",
+      "category": "prop",
+      "file_bytes": 132540,
+      "file_kb": 129.43,
+      "triangles": 2294,
+      "vertices": 1239,
+      "bounding_height": 9.8214,
+      "dimensions_xyz_godot": [
+        11.2795,
+        9.8214,
+        10.4136
+      ]
+    },
+    {
+      "name": "battle_rock",
+      "file": "battle_rock.glb",
+      "category": "prop",
+      "file_bytes": 15964,
+      "file_kb": 15.59,
+      "triangles": 180,
+      "vertices": 96,
+      "bounding_height": 1.4904,
+      "dimensions_xyz_godot": [
+        3.2485,
+        1.4904,
+        2.1283
+      ]
+    },
+    {
+      "name": "banner_red",
+      "file": "banner_red.glb",
+      "category": "prop",
+      "file_bytes": 15500,
+      "file_kb": 15.14,
+      "triangles": 668,
+      "vertices": 346,
+      "bounding_height": 4.93,
+      "dimensions_xyz_godot": [
+        1.28,
+        4.93,
+        0.56
+      ]
+    },
+    {
+      "name": "banner_blue",
+      "file": "banner_blue.glb",
+      "category": "prop",
+      "file_bytes": 15504,
+      "file_kb": 15.14,
+      "triangles": 668,
+      "vertices": 346,
+      "bounding_height": 4.93,
+      "dimensions_xyz_godot": [
+        1.28,
+        4.93,
+        0.56
+      ]
+    },
+    {
+      "name": "mountain_ridge",
+      "file": "mountain_ridge.glb",
+      "category": "prop",
+      "file_bytes": 34716,
+      "file_kb": 33.9,
+      "triangles": 594,
+      "vertices": 336,
+      "bounding_height": 18.4391,
+      "dimensions_xyz_godot": [
+        68.0,
+        18.4391,
+        26.0
+      ]
+    }
+  ],
+  "total_assets": 15,
+  "total_kb": 1475.26,
+  "export_seconds": 2.88
+}

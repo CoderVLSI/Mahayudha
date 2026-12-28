@@ -1,0 +1,946 @@
+extends Node3D
+## Main Kurukshetra 3D archery battlefield scene controller.
+## Builds the environment (with Blender .glb props and procedural fallbacks),
+## spawns Player & Opponent archers, drives the 5:00 timer, camera shake/orbit,
+## VFX sky mood hooks, NetworkClient multiplayer sync, and HUD integration.
+
+const ArcherScript = preload("res://scripts/archer.gd")
+
+const MATCH_TIME_SECONDS: float = 300.0
+const PLAYER_SPAWN: Vector3 = Vector3(-12.0, 0.0, 11.0)
+const OPPONENT_SPAWN: Vector3 = Vector3(12.0, 0.0, -11.0)
+
+var player_archer: Node3D = null
+var opponent_archer: Node3D = null
+var hud: Node = null
+var vfx_spawner: Node = null
+var projectile_root: Node3D = null
+var camera_rig: Node3D = null
+var camera: Camera3D = null
+var world_env: WorldEnvironment = null
+var sky_material: Material = null
+var sun_light: DirectionalLight3D = null
+
+var time_remaining: float = MATCH_TIME_SECONDS
+var match_active: bool = false
+var match_ended: bool = false
+var is_paused: bool = false
+var _low_time_voice_played: bool = false
+
+# Camera & crosshair feel
+var _cam_shake: float = 0.0
+var camera_yaw_offset: float = 0.0
+var camera_pitch_offset: float = 0.0
+var _aim_idle_timer: float = 2.0
+var _cam_orbit_time: float = 0.0
+var _crosshair_tint: Color = Color(0.95, 0.78, 0.32)
+var _crosshair_tint_timer: float = 0.0
+var _sky_mood_timer: float = 0.0
+var _sky_mood_duration: float = 1.0
+var _sky_mood_tint: Color = Color.WHITE
+var _base_sun_color: Color = Color(1.0, 0.90, 0.74)
+var _base_sun_energy: float = 1.15
+var _base_ambient_energy: float = 0.34
+
+# Built-in fallback overlay if hud.tscn is not yet available
+var _fallback_overlay: CanvasLayer = null
+var _fallback_status_label: Label = null
+
+
+func _ready() -> void:
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs and gs.has_method("reset_match_state"):
+		gs.reset_match_state()
+	time_remaining = float(gs.get("match_duration")) if gs else MATCH_TIME_SECONDS
+
+	projectile_root = Node3D.new()
+	projectile_root.name = "Projectiles"
+	add_child(projectile_root)
+
+	_setup_environment()
+	_setup_vfx_spawner()
+	_setup_battlefield_ground()
+	_setup_battlefield_props()
+	_setup_camera()
+	_spawn_archers()
+	_setup_hud()
+	_connect_network_signals()
+
+	# Start the battle with Shankha conch call, followed by Sudha narrator cue
+	var audio := get_node_or_null("/root/AudioManager")
+	if audio and audio.has_method("play_sfx"):
+		audio.play_sfx("conch_start", 1.0, 0.0)
+	if audio and audio.has_method("play_narrator"):
+		get_tree().create_timer(1.1).timeout.connect(func():
+			if is_instance_valid(self) and match_active and not match_ended:
+				var a := get_node_or_null("/root/AudioManager")
+				if a and a.has_method("play_narrator"):
+					a.play_narrator("battle_start")
+		)
+
+	match_active = true
+	match_ended = false
+	if player_archer:
+		player_archer.match_active = true
+	if opponent_archer:
+		opponent_archer.match_active = true
+
+
+func _setup_environment() -> void:
+	world_env = WorldEnvironment.new()
+	world_env.name = "WorldEnvironment"
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+
+	var sky := Sky.new()
+	var sky_shader_path := "res://shaders/kurukshetra_sky.gdshader"
+	if ResourceLoader.exists(sky_shader_path):
+		var sh := load(sky_shader_path) as Shader
+		if sh:
+			var smat := ShaderMaterial.new()
+			smat.shader = sh
+			sky_material = smat
+			sky.sky_material = smat
+	if sky_material == null:
+		var psky := ProceduralSkyMaterial.new()
+		psky.sky_top_color = Color(0.20, 0.31, 0.48)
+		psky.sky_horizon_color = Color(0.76, 0.56, 0.38)
+		psky.ground_bottom_color = Color(0.24, 0.19, 0.13)
+		psky.ground_horizon_color = Color(0.56, 0.44, 0.31)
+		psky.sun_angle_max = 18.0
+		sky_material = psky
+		sky.sky_material = psky
+
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	# Cool slate-blue shadow fill so golden sunlight creates dramatic depth
+	env.ambient_light_color = Color(0.42, 0.48, 0.58)
+	env.ambient_light_energy = _base_ambient_energy
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.58, 0.62, 0.68)
+	env.fog_density = 0.0095
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.85
+	env.glow_enabled = true
+	env.glow_intensity = 0.25
+	env.glow_strength = 0.5
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 1.35
+	world_env.environment = env
+	add_child(world_env)
+
+	sun_light = DirectionalLight3D.new()
+	sun_light.name = "KurukshetraSun"
+	sun_light.light_color = _base_sun_color
+	sun_light.light_energy = _base_sun_energy
+	sun_light.rotation_degrees = Vector3(-30.0, 42.0, 0.0)
+	sun_light.shadow_enabled = true
+	sun_light.shadow_opacity = 0.72
+	add_child(sun_light)
+
+
+func _setup_battlefield_ground() -> void:
+	# Wide textured Kurukshetra plain (ochre earth blended with olive dry grass)
+	var ground_body := StaticBody3D.new()
+	ground_body.name = "Ground"
+	ground_body.collision_layer = 4
+	ground_body.collision_mask = 0
+
+	var col := CollisionShape3D.new()
+	var box_shape := BoxShape3D.new()
+	box_shape.size = Vector3(260.0, 1.0, 260.0)
+	col.shape = box_shape
+	col.position = Vector3(0, -0.5, 0)
+	ground_body.add_child(col)
+
+	var plain := MeshInstance3D.new()
+	var plane_mesh := PlaneMesh.new()
+	plane_mesh.size = Vector2(260.0, 260.0)
+	plain.mesh = plane_mesh
+	var pmat := StandardMaterial3D.new()
+	pmat.roughness = 0.92
+	pmat.metallic = 0.0
+	pmat.uv1_scale = Vector3(14.0, 14.0, 1.0)
+
+	# Procedural earthy ochre + olive-green grass albedo noise texture
+	var albedo_noise := FastNoiseLite.new()
+	albedo_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	albedo_noise.seed = 108
+	albedo_noise.frequency = 0.025
+	albedo_noise.fractal_octaves = 4
+
+	var grass_grad := Gradient.new()
+	grass_grad.offsets = PackedFloat32Array([0.0, 0.34, 0.56, 0.78, 1.0])
+	grass_grad.colors = PackedColorArray([
+		Color(0.28, 0.21, 0.12),  # Deep trampled earth
+		Color(0.42, 0.31, 0.18),  # Warm ochre dirt
+		Color(0.38, 0.34, 0.18),  # Dry dusty straw
+		Color(0.27, 0.31, 0.16),  # Olive-green dry grass patch
+		Color(0.21, 0.26, 0.13),  # Darker scrub grass
+	])
+
+	var albedo_tex := NoiseTexture2D.new()
+	albedo_tex.width = 256
+	albedo_tex.height = 256
+	albedo_tex.seamless = true
+	albedo_tex.noise = albedo_noise
+	albedo_tex.color_ramp = grass_grad
+	pmat.albedo_texture = albedo_tex
+
+	# Subtle bump/normal map for dusty grit & wheel ruts
+	var bump_noise := FastNoiseLite.new()
+	bump_noise.noise_type = FastNoiseLite.TYPE_PERLIN
+	bump_noise.seed = 314
+	bump_noise.frequency = 0.08
+	bump_noise.fractal_octaves = 3
+
+	var normal_tex := NoiseTexture2D.new()
+	normal_tex.width = 256
+	normal_tex.height = 256
+	normal_tex.seamless = true
+	normal_tex.as_normal_map = true
+	normal_tex.bump_strength = 4.5
+	normal_tex.noise = bump_noise
+	pmat.normal_enabled = true
+	pmat.normal_texture = normal_tex
+	pmat.normal_scale = 0.65
+
+	plain.material_override = pmat
+	ground_body.add_child(plain)
+	add_child(ground_body)
+
+	# Ceremonial worn bronze arena combat ring (muted so it doesn't bloom white)
+	var ring := MeshInstance3D.new()
+	var tmesh := TorusMesh.new()
+	tmesh.inner_radius = 33.8
+	tmesh.outer_radius = 34.45
+	ring.mesh = tmesh
+	ring.position = Vector3(0, 0.04, 0)
+	var rmat := StandardMaterial3D.new()
+	rmat.albedo_color = Color(0.56, 0.42, 0.18)
+	rmat.metallic = 0.55
+	rmat.roughness = 0.48
+	rmat.emission_enabled = true
+	rmat.emission = Color(0.42, 0.30, 0.10)
+	rmat.emission_energy_multiplier = 0.15
+	ring.material_override = rmat
+	add_child(ring)
+
+	# Rugged layered Kurukshetra mountain ridges in atmospheric slate-blue haze
+	var mtn_root := Node3D.new()
+	mtn_root.name = "MountainRidges"
+	add_child(mtn_root)
+	var ridge_path := "res://assets/models/mountain_ridge.glb"
+	var has_ridge_glb := ResourceLoader.exists(ridge_path)
+	var mtn_mat := StandardMaterial3D.new()
+	mtn_mat.albedo_color = Color(0.32, 0.36, 0.42)
+	mtn_mat.roughness = 0.96
+	mtn_mat.metallic = 0.0
+
+	for i in range(12):
+		var angle: float = float(i) * (TAU / 12.0)
+		var dist: float = 112.0 + sin(float(i) * 2.3) * 12.0
+		var ridge: Node3D = null
+		if has_ridge_glb:
+			var packed := load(ridge_path) as PackedScene
+			if packed:
+				ridge = packed.instantiate() as Node3D
+		if ridge == null:
+			ridge = _build_procedural_ridge(i, mtn_mat)
+		ridge.position = Vector3(cos(angle) * dist, -0.5, sin(angle) * dist)
+		ridge.rotation.y = -angle + PI * 0.5
+		var s: float = 1.0 + float(i % 3) * 0.22
+		ridge.scale = Vector3(s * 1.45, s * (0.9 + float((i * 5) % 4) * 0.14), s * 1.1)
+		mtn_root.add_child(ridge)
+
+
+func _build_procedural_ridge(seed_idx: int, mat: Material) -> Node3D:
+	# Multi-peak jagged ridge fallback so mountains never look like smooth cones
+	var root := Node3D.new()
+	root.name = "FallbackRidge_%d" % seed_idx
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cols: int = 12
+	var rows: int = 5
+	var width: float = 68.0
+	var depth: float = 30.0
+	var grid: Array = []
+	for z in range(rows):
+		var row: Array = []
+		var tz: float = float(z) / float(rows - 1)
+		var ridge_env: float = sin(tz * PI)
+		for x in range(cols):
+			var tx: float = float(x) / float(cols - 1)
+			var edge_env: float = sin(tx * PI)
+			var h_wave: float = abs(sin(tx * 9.5 + float(seed_idx) * 1.7)) * 0.65 + abs(cos(tx * 17.0 + float(z) * 2.1)) * 0.35
+			var y: float = ridge_env * edge_env * (14.0 + h_wave * 22.0)
+			if z == 0 or z == rows - 1:
+				y = -1.5
+			row.append(Vector3((tx - 0.5) * width, y, (tz - 0.5) * depth))
+		grid.append(row)
+	for z in range(rows - 1):
+		for x in range(cols - 1):
+			var a: Vector3 = grid[z][x]
+			var b: Vector3 = grid[z][x + 1]
+			var c: Vector3 = grid[z + 1][x]
+			var d: Vector3 = grid[z + 1][x + 1]
+			st.add_vertex(a); st.add_vertex(b); st.add_vertex(c)
+			st.add_vertex(b); st.add_vertex(d); st.add_vertex(c)
+	st.generate_normals()
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	root.add_child(mi)
+	return root
+
+
+func _setup_battlefield_props() -> void:
+	var props_root := Node3D.new()
+	props_root.name = "BattlefieldProps"
+	add_child(props_root)
+
+	# Placement ring around the combat plain: [model_name, pos, rot_y_deg, scale]
+	var placements: Array = [
+		["kurukshetra_palace", Vector3(0.0, 0.0, -78.0), 0.0, 2.0],
+		["war_tent_blue", Vector3(-38.0, 0.0, 32.0), 35.0, 1.3],
+		["war_tent_blue", Vector3(-44.0, 0.0, 16.0), 65.0, 1.2],
+		["war_tent_red", Vector3(38.0, 0.0, -32.0), -145.0, 1.3],
+		["war_tent_red", Vector3(44.0, 0.0, -16.0), -115.0, 1.2],
+		["battle_chariot", Vector3(-28.0, 0.0, -14.0), 25.0, 1.15],
+		["battle_chariot", Vector3(29.0, 0.0, 15.0), -150.0, 1.15],
+		["banyan_tree", Vector3(-46.0, 0.0, -28.0), 12.0, 1.4],
+		["banyan_tree", Vector3(48.0, 0.0, 26.0), -40.0, 1.35],
+		["banner_blue", Vector3(-26.0, 0.0, 24.0), 20.0, 1.2],
+		["banner_blue", Vector3(-20.0, 0.0, 29.0), 10.0, 1.1],
+		["banner_red", Vector3(26.0, 0.0, -24.0), -160.0, 1.2],
+		["banner_red", Vector3(20.0, 0.0, -29.0), -170.0, 1.1],
+		["battle_rock", Vector3(-35.0, 0.0, 0.0), 40.0, 1.3],
+		["battle_rock", Vector3(36.0, 0.0, 2.0), 110.0, 1.4],
+		["battle_rock", Vector3(0.0, 0.0, -40.0), 75.0, 1.6],
+		["battle_rock", Vector3(2.0, 0.0, 41.0), 15.0, 1.25],
+	]
+
+	for entry in placements:
+		var model_name: String = str(entry[0])
+		var pos: Vector3 = entry[1]
+		var rot_y: float = float(entry[2])
+		var scl: float = float(entry[3])
+		var prop_node := _instantiate_prop(model_name)
+		prop_node.position = pos
+		prop_node.rotation_degrees.y = rot_y
+		prop_node.scale = Vector3(scl, scl, scl)
+		props_root.add_child(prop_node)
+
+	# Dark billowing smoke plumes over distant burning chariots
+	if vfx_spawner and vfx_spawner.has_method("spawn_smoke_plume"):
+		vfx_spawner.spawn_smoke_plume(props_root, Vector3(-28.0, 0.8, -14.0), true, 300.0, 1.15)
+		vfx_spawner.spawn_smoke_plume(props_root, Vector3(29.0, 0.8, 15.0), true, 300.0, 1.05)
+
+	# Scatter dry olive/ochre grass tufts across Kurukshetra
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2026
+	var grass_mat := StandardMaterial3D.new()
+	grass_mat.albedo_color = Color(0.28, 0.30, 0.14)
+	grass_mat.roughness = 0.94
+	grass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var blade_mesh := BoxMesh.new()
+	blade_mesh.size = Vector3(0.14, 0.55, 0.04)
+	for i in range(48):
+		var a: float = rng.randf_range(0.0, TAU)
+		var r: float = rng.randf_range(8.0, 44.0)
+		var tuft := Node3D.new()
+		tuft.position = Vector3(cos(a) * r, 0.0, sin(a) * r)
+		for b in range(3):
+			var mi := MeshInstance3D.new()
+			mi.mesh = blade_mesh
+			mi.material_override = grass_mat
+			mi.position = Vector3(rng.randf_range(-0.18, 0.18), 0.22, rng.randf_range(-0.18, 0.18))
+			mi.rotation_degrees = Vector3(rng.randf_range(-18, 18), float(b) * 58.0 + rng.randf_range(-12, 12), rng.randf_range(-15, 15))
+			tuft.add_child(mi)
+		props_root.add_child(tuft)
+
+	# Scatter fallen war arrows planted in the battlefield dirt
+	var shaft_mat := StandardMaterial3D.new()
+	shaft_mat.albedo_color = Color(0.32, 0.22, 0.12)
+	shaft_mat.roughness = 0.85
+	var stuck_mesh := CylinderMesh.new()
+	stuck_mesh.top_radius = 0.018
+	stuck_mesh.bottom_radius = 0.018
+	stuck_mesh.height = 1.15
+	for i in range(18):
+		var a: float = rng.randf_range(0.0, TAU)
+		var r: float = rng.randf_range(6.0, 29.0)
+		var arr := MeshInstance3D.new()
+		arr.mesh = stuck_mesh
+		arr.material_override = shaft_mat
+		arr.position = Vector3(cos(a) * r, 0.42, sin(a) * r)
+		arr.rotation_degrees = Vector3(rng.randf_range(-28, 28), rng.randf_range(0, 360), rng.randf_range(-28, 28))
+		props_root.add_child(arr)
+
+
+func _instantiate_prop(model_name: String) -> Node3D:
+	var path := "res://assets/models/%s.glb" % model_name
+	if ResourceLoader.exists(path):
+		var packed := load(path) as PackedScene
+		if packed:
+			var inst := packed.instantiate() as Node3D
+			if inst:
+				return inst
+
+	# Graceful procedural fallback props so the scene ALWAYS looks epic
+	var root := Node3D.new()
+	root.name = "Fallback_%s" % model_name
+	var mesh_inst := MeshInstance3D.new()
+	var mat := StandardMaterial3D.new()
+	mat.roughness = 0.85
+
+	if model_name.begins_with("war_tent"):
+		var cone := CylinderMesh.new()
+		cone.top_radius = 0.25
+		cone.bottom_radius = 4.2
+		cone.height = 5.4
+		mesh_inst.mesh = cone
+		mesh_inst.position = Vector3(0, 2.7, 0)
+		mat.albedo_color = Color(0.68, 0.14, 0.14) if "red" in model_name else Color(0.16, 0.30, 0.66)
+	elif model_name.begins_with("banner"):
+		var pole := MeshInstance3D.new()
+		var pm := CylinderMesh.new()
+		pm.top_radius = 0.08
+		pm.bottom_radius = 0.1
+		pm.height = 7.0
+		pole.mesh = pm
+		pole.position = Vector3(0, 3.5, 0)
+		var pmat := StandardMaterial3D.new()
+		pmat.albedo_color = Color(0.84, 0.66, 0.24)
+		pmat.metallic = 0.7
+		pole.material_override = pmat
+		root.add_child(pole)
+		var flag := BoxMesh.new()
+		flag.size = Vector3(2.2, 1.3, 0.08)
+		mesh_inst.mesh = flag
+		mesh_inst.position = Vector3(1.1, 6.0, 0)
+		mat.albedo_color = Color(0.76, 0.14, 0.14) if "red" in model_name else Color(0.18, 0.36, 0.78)
+	elif model_name == "kurukshetra_palace":
+		var box := BoxMesh.new()
+		box.size = Vector3(22.0, 12.0, 8.0)
+		mesh_inst.mesh = box
+		mesh_inst.position = Vector3(0, 6.0, 0)
+		mat.albedo_color = Color(0.68, 0.48, 0.32)
+	elif model_name == "banyan_tree":
+		var trunk := MeshInstance3D.new()
+		var tm := CylinderMesh.new()
+		tm.top_radius = 0.6
+		tm.bottom_radius = 1.0
+		tm.height = 5.0
+		trunk.mesh = tm
+		trunk.position = Vector3(0, 2.5, 0)
+		var tmat := StandardMaterial3D.new()
+		tmat.albedo_color = Color(0.36, 0.24, 0.14)
+		trunk.material_override = tmat
+		root.add_child(trunk)
+		var canopy := SphereMesh.new()
+		canopy.radius = 4.2
+		canopy.height = 4.6
+		mesh_inst.mesh = canopy
+		mesh_inst.position = Vector3(0, 6.2, 0)
+		mat.albedo_color = Color(0.22, 0.42, 0.20)
+	elif model_name == "battle_chariot":
+		var cart := BoxMesh.new()
+		cart.size = Vector3(2.4, 1.4, 3.2)
+		mesh_inst.mesh = cart
+		mesh_inst.position = Vector3(0, 1.3, 0)
+		mat.albedo_color = Color(0.52, 0.32, 0.14)
+	else:
+		var rock := SphereMesh.new()
+		rock.radius = 1.6
+		rock.height = 1.8
+		mesh_inst.mesh = rock
+		mesh_inst.position = Vector3(0, 0.65, 0)
+		mat.albedo_color = Color(0.48, 0.40, 0.32)
+
+	mesh_inst.material_override = mat
+	root.add_child(mesh_inst)
+	return root
+
+
+func _setup_vfx_spawner() -> void:
+	var vfx_path := "res://scripts/vfx_spawner.gd"
+	if ResourceLoader.exists(vfx_path):
+		var script := load(vfx_path) as Script
+		if script:
+			vfx_spawner = script.new()
+			vfx_spawner.name = "VFXSpawner"
+			add_child(vfx_spawner)
+			if vfx_spawner.has_signal("sky_mood_requested"):
+				vfx_spawner.sky_mood_requested.connect(_on_sky_mood_requested)
+
+
+func _setup_camera() -> void:
+	camera_rig = Node3D.new()
+	camera_rig.name = "CameraRig"
+	add_child(camera_rig)
+
+	camera = Camera3D.new()
+	camera.name = "BattleCamera"
+	camera.fov = 56.0
+	camera.near = 0.2
+	camera.far = 350.0
+	camera.current = true
+	camera_rig.add_child(camera)
+
+
+func _spawn_archers() -> void:
+	var gs: Node = get_node_or_null("/root/GameState")
+	var player_char_id: String = str(gs.get("selected_player_char")) if gs else "arjuna"
+	var opp_char_id: String = str(gs.get("selected_opponent_char")) if gs else "bhishmacharya"
+	var player_astras: Array = gs.get("selected_astras") if gs else ["agneyastra", "varunastra", "nagastra", "indrastra", "brahmastra"]
+	var p_name: String = str(gs.get("player_name")) if gs else "Arjuna"
+	var o_name: String = str(gs.get("opponent_name")) if gs else "Bhishmacharya"
+	var is_mp: bool = (str(gs.get("game_mode")) == "multiplayer") if gs else false
+	var is_host: bool = bool(gs.get("is_multiplayer_host")) if gs else true
+
+	var opp_astras: Array = ["agneyastra", "varunastra", "nagastra", "indrastra", "brahmastra"]
+
+	player_archer = ArcherScript.new()
+	player_archer.name = "PlayerArcher"
+	player_archer.configure(player_char_id, p_name, true, false, false, player_astras, gs)
+	player_archer.projectile_parent = projectile_root
+	player_archer.vfx_spawner = vfx_spawner
+	player_archer.camera_node = camera
+	add_child(player_archer)
+	player_archer.global_position = PLAYER_SPAWN if is_host else OPPONENT_SPAWN
+
+	opponent_archer = ArcherScript.new()
+	opponent_archer.name = "OpponentArcher"
+	opponent_archer.configure(opp_char_id, o_name, false, not is_mp, is_mp, opp_astras, gs)
+	opponent_archer.projectile_parent = projectile_root
+	opponent_archer.vfx_spawner = vfx_spawner
+	add_child(opponent_archer)
+	opponent_archer.global_position = OPPONENT_SPAWN if is_host else PLAYER_SPAWN
+
+	player_archer.opponent_node = opponent_archer
+	opponent_archer.opponent_node = player_archer
+
+	player_archer.stats_changed.connect(_on_player_stats_changed)
+	opponent_archer.stats_changed.connect(_on_opponent_stats_changed)
+	player_archer.astra_cooldown_changed.connect(_on_player_astra_cooldown)
+	player_archer.astra_cast.connect(_on_any_astra_cast)
+	opponent_archer.astra_cast.connect(_on_any_astra_cast)
+	player_archer.fired_arrow.connect(_on_player_fired_arrow)
+	player_archer.took_damage.connect(_on_player_took_damage)
+	opponent_archer.took_damage.connect(_on_opponent_took_damage)
+	player_archer.defeated.connect(_on_archer_defeated)
+	opponent_archer.defeated.connect(_on_archer_defeated)
+
+
+func _setup_hud() -> void:
+	var hud_path := "res://scenes/hud.tscn"
+	if ResourceLoader.exists(hud_path):
+		var packed := load(hud_path) as PackedScene
+		if packed:
+			hud = packed.instantiate()
+			add_child(hud)
+			_bind_hud()
+			return
+
+	# Minimal fallback HUD so arena stays playable even standalone
+	_fallback_overlay = CanvasLayer.new()
+	_fallback_status_label = Label.new()
+	_fallback_status_label.position = Vector2(24, 24)
+	_fallback_status_label.add_theme_font_size_override("font_size", 22)
+	_fallback_overlay.add_child(_fallback_status_label)
+	add_child(_fallback_overlay)
+
+
+func _bind_hud() -> void:
+	if not hud:
+		return
+	if hud.has_method("setup_match"):
+		hud.setup_match(
+			player_archer.character_id,
+			opponent_archer.character_id,
+			player_archer.equipped_astras,
+			player_archer.display_name,
+			opponent_archer.display_name
+		)
+	if hud.has_signal("rematch_requested"):
+		hud.rematch_requested.connect(_on_rematch_requested)
+	if hud.has_signal("menu_requested"):
+		hud.menu_requested.connect(_on_menu_requested)
+	if hud.has_signal("astra_button_pressed"):
+		hud.astra_button_pressed.connect(func(slot: int): if player_archer: player_archer.trigger_astra(slot))
+	if hud.has_signal("fire_pressed"):
+		hud.fire_pressed.connect(func(): if player_archer: player_archer.trigger_draw_start())
+	if hud.has_signal("fire_released"):
+		hud.fire_released.connect(func(): if player_archer: player_archer.trigger_draw_release())
+	if hud.has_signal("reload_pressed"):
+		hud.reload_pressed.connect(func(): if player_archer: player_archer.trigger_reload())
+	if hud.has_signal("dodge_pressed"):
+		hud.dodge_pressed.connect(func(): if player_archer: player_archer.trigger_dodge())
+	if hud.has_signal("jump_pressed"):
+		hud.jump_pressed.connect(func(): if player_archer: player_archer.trigger_jump())
+	if hud.has_signal("move_input_changed"):
+		hud.move_input_changed.connect(func(dir: Vector2): if player_archer: player_archer.set_touch_move(dir))
+	if hud.has_signal("aim_dragged_2d"):
+		hud.aim_dragged_2d.connect(_on_aim_dragged_2d)
+	elif hud.has_signal("aim_dragged"):
+		hud.aim_dragged.connect(func(dx: float): _on_aim_dragged_2d(Vector2(dx, 0.0)))
+
+	# Push initial state
+	_on_player_stats_changed(player_archer.hp, player_archer.max_hp, player_archer.energy, player_archer.max_energy, player_archer.quiver, player_archer.max_quiver)
+	_on_opponent_stats_changed(opponent_archer.hp, opponent_archer.max_hp, opponent_archer.energy, opponent_archer.max_energy, opponent_archer.quiver, opponent_archer.max_quiver)
+	if hud.has_method("update_timer"):
+		hud.update_timer(time_remaining)
+
+
+func _connect_network_signals() -> void:
+	var gs: Node = get_node_or_null("/root/GameState")
+	if not gs or str(gs.get("game_mode")) != "multiplayer":
+		return
+	var nc: Node = get_node_or_null("/root/NetworkClient")
+	if not nc:
+		return
+	if nc.has_signal("opponent_state_received"):
+		nc.opponent_state_received.connect(_on_remote_state)
+	if nc.has_signal("opponent_fired"):
+		nc.opponent_fired.connect(_on_remote_fired)
+	if nc.has_signal("opponent_cast_astra"):
+		nc.opponent_cast_astra.connect(_on_remote_cast_astra)
+	if nc.has_signal("opponent_hit"):
+		nc.opponent_hit.connect(_on_remote_hit)
+	if nc.has_signal("opponent_disconnected"):
+		nc.opponent_disconnected.connect(_on_remote_disconnected)
+	if nc.has_signal("rematch_requested"):
+		nc.rematch_requested.connect(func(_d = null): _on_rematch_requested())
+
+
+func _process(delta: float) -> void:
+	if Input.is_action_just_pressed("pause"):
+		_toggle_pause()
+
+	_update_camera(delta)
+	_update_crosshair_aim(delta)
+	_update_sky_mood(delta)
+
+	if match_active and not match_ended and not is_paused:
+		time_remaining = max(0.0, time_remaining - delta)
+		if hud and hud.has_method("update_timer"):
+			hud.update_timer(time_remaining)
+		elif _fallback_status_label and player_archer and opponent_archer:
+			_fallback_status_label.text = "%02d:%02d  |  %s: %.0f HP  vs  %s: %.0f HP" % [
+				int(time_remaining) / 60, int(time_remaining) % 60,
+				player_archer.display_name, player_archer.hp,
+				opponent_archer.display_name, opponent_archer.hp,
+			]
+		if time_remaining <= 0.0:
+			_resolve_timeout_winner()
+
+
+func _on_aim_dragged_2d(drag: Vector2) -> void:
+	camera_yaw_offset = clamp(camera_yaw_offset - drag.x * 0.0042, -0.78, 0.78)
+	camera_pitch_offset = clamp(camera_pitch_offset - drag.y * 0.0034, -0.38, 0.42)
+	_aim_idle_timer = 0.0
+	if player_archer and player_archer.has_method("add_touch_aim_delta_2d"):
+		player_archer.add_touch_aim_delta_2d(drag)
+
+
+func _update_camera(delta: float) -> void:
+	if not camera or not is_instance_valid(player_archer):
+		return
+
+	_cam_orbit_time += delta
+	_aim_idle_timer += delta
+	# Gentle soft re-center toward opponent only when user hasn't dragged recently
+	if _aim_idle_timer > 1.8:
+		camera_yaw_offset = lerp(camera_yaw_offset, 0.0, clamp(1.1 * delta, 0.0, 1.0))
+		camera_pitch_offset = lerp(camera_pitch_offset, 0.0, clamp(0.85 * delta, 0.0, 1.0))
+
+	var back_dir: Vector3 = player_archer.global_transform.basis.z
+	var look_target: Vector3 = player_archer.global_position + Vector3(0, 1.85, 0) - back_dir * 20.0
+
+	if is_instance_valid(opponent_archer):
+		var to_opp: Vector3 = opponent_archer.global_position - player_archer.global_position
+		to_opp.y = 0.0
+		if to_opp.length_squared() > 0.1:
+			back_dir = -to_opp.normalized()
+		look_target = player_archer.global_position.lerp(opponent_archer.global_position, 0.55) + Vector3(0, 1.55, 0)
+
+	# Rotate camera back vector by player yaw offset & compute forward aim direction
+	var rotated_back: Vector3 = back_dir.rotated(Vector3.UP, camera_yaw_offset).normalized()
+	var right_vec := Vector3(-rotated_back.z, 0.0, rotated_back.x)
+	var sway: float = sin(_cam_orbit_time * 0.42) * 0.18
+	var draw_zoom: float = player_archer.get_draw_ratio() if player_archer.has_method("get_draw_ratio") else 0.0
+	var cam_dist: float = lerp(7.8, 6.2, draw_zoom)
+	var desired_pos: Vector3 = player_archer.global_position + rotated_back * cam_dist + right_vec * (1.45 + sway) + Vector3(0, lerp(3.45, 2.75, draw_zoom), 0)
+
+	camera.global_position = camera.global_position.lerp(desired_pos, clamp(8.5 * delta, 0.0, 1.0))
+
+	# Aim target responds directly to yaw & pitch offsets so center crosshair steers smoothly
+	var forward_aim: Vector3 = (-rotated_back).rotated(right_vec, camera_pitch_offset).normalized()
+	var dist_to_focus: float = max(14.0, player_archer.global_position.distance_to(look_target))
+	var steered_look: Vector3 = player_archer.global_position + Vector3(0, 1.65, 0) + forward_aim * dist_to_focus
+
+	# Camera shake decay
+	if _cam_shake > 0.0:
+		_cam_shake = max(0.0, _cam_shake - delta * 2.8)
+		var shake_amt: float = _cam_shake * 0.35
+		camera.global_position += Vector3(
+			randf_range(-shake_amt, shake_amt),
+			randf_range(-shake_amt, shake_amt),
+			randf_range(-shake_amt, shake_amt)
+		)
+
+	camera.look_at(steered_look, Vector3.UP)
+
+
+func _update_crosshair_aim(delta: float) -> void:
+	if not camera or not is_instance_valid(player_archer):
+		return
+
+	if _crosshair_tint_timer > 0.0:
+		_crosshair_tint_timer = max(0.0, _crosshair_tint_timer - delta)
+		if _crosshair_tint_timer <= 0.0:
+			_crosshair_tint = Color(0.95, 0.78, 0.32)
+
+	var ray_origin: Vector3 = camera.global_position
+	var ray_dir: Vector3 = (-camera.global_transform.basis.z).normalized()
+	var aim_point: Vector3 = ray_origin + ray_dir * 65.0
+	var is_locked_on: bool = false
+
+	# Intersect ground plane (y = 0) if aiming downward
+	if ray_dir.y < -0.02:
+		var t_ground: float = -ray_origin.y / ray_dir.y
+		if t_ground > 2.0 and t_ground < 95.0:
+			aim_point = ray_origin + ray_dir * t_ground
+
+	# Soft aim-assist lock check against opponent torso sphere (feels crisp on mobile)
+	if is_instance_valid(opponent_archer) and not opponent_archer.is_dead:
+		var opp_center: Vector3 = opponent_archer.global_position + Vector3(0, 1.32, 0)
+		var to_opp: Vector3 = opp_center - ray_origin
+		var proj: float = to_opp.dot(ray_dir)
+		if proj > 2.0:
+			var closest_pt: Vector3 = ray_origin + ray_dir * proj
+			var perp_dist: float = closest_pt.distance_to(opp_center)
+			if perp_dist <= 1.85:
+				is_locked_on = true
+				aim_point = opp_center
+
+	if player_archer.has_method("set_aim_point"):
+		player_archer.set_aim_point(aim_point)
+
+	if hud and hud.has_method("update_crosshair"):
+		var draw_ratio: float = player_archer.get_draw_ratio() if player_archer.has_method("get_draw_ratio") else 0.0
+		hud.update_crosshair(draw_ratio, is_locked_on, _crosshair_tint)
+
+
+func add_camera_shake(amount: float) -> void:
+	_cam_shake = clamp(_cam_shake + amount, 0.0, 2.2)
+
+
+func _on_sky_mood_requested(tint: Color, duration: float) -> void:
+	_sky_mood_tint = tint
+	_sky_mood_duration = max(0.25, duration)
+	_sky_mood_timer = _sky_mood_duration
+
+
+func _update_sky_mood(delta: float) -> void:
+	if _sky_mood_timer <= 0.0:
+		return
+	_sky_mood_timer = max(0.0, _sky_mood_timer - delta)
+	var w: float = _sky_mood_timer / _sky_mood_duration
+	if sun_light:
+		sun_light.light_color = _base_sun_color.lerp(_sky_mood_tint, w * 0.65)
+		sun_light.light_energy = lerp(_base_sun_energy, _base_sun_energy * 0.52, w * 0.7)
+	if world_env and world_env.environment:
+		world_env.environment.ambient_light_energy = lerp(_base_ambient_energy, 0.32, w * 0.7)
+	if sky_material is ShaderMaterial:
+		var smat := sky_material as ShaderMaterial
+		smat.set_shader_parameter("storm_tint", _sky_mood_tint)
+		smat.set_shader_parameter("storm_amount", w * 0.78)
+
+
+func _on_player_stats_changed(hp: float, max_hp: float, energy: float, max_energy: float, quiver: int, max_quiver: int) -> void:
+	if hud and hud.has_method("update_player_stats"):
+		hud.update_player_stats(hp, max_hp, energy, max_energy, quiver, max_quiver)
+
+
+func _on_opponent_stats_changed(hp: float, max_hp: float, energy: float, max_energy: float, _quiver: int, _max_quiver: int) -> void:
+	if hud and hud.has_method("update_opponent_stats"):
+		hud.update_opponent_stats(hp, max_hp, energy, max_energy)
+
+
+func _on_player_astra_cooldown(slot_index: int, remaining: float, total: float) -> void:
+	if hud and hud.has_method("update_astra_cooldown"):
+		hud.update_astra_cooldown(slot_index, remaining, total)
+
+
+func _on_any_astra_cast(caster_name: String, astra_id: String, astra_name: String, origin: Vector3, target_pos: Vector3) -> void:
+	add_camera_shake(1.1 if astra_id == "brahmastra" else 0.55)
+	var gs: Node = get_node_or_null("/root/GameState")
+	var accent: Color = Color(1.0, 0.82, 0.30)
+	if gs and gs.has_method("get_astra"):
+		accent = gs.get_astra(astra_id).get("color_primary", accent)
+	if player_archer and caster_name == player_archer.display_name:
+		_crosshair_tint = accent
+		_crosshair_tint_timer = 1.2
+	if hud and hud.has_method("show_astra_callout"):
+		hud.show_astra_callout(caster_name, astra_name, accent)
+
+	if gs and str(gs.get("game_mode")) == "multiplayer" and player_archer and caster_name == player_archer.display_name:
+		var nc: Node = get_node_or_null("/root/NetworkClient")
+		if nc and nc.has_method("send_cast_astra"):
+			nc.send_cast_astra(astra_id, origin, target_pos)
+
+
+func _on_player_fired_arrow(origin: Vector3, dir: Vector3, power: float, astra_id: String) -> void:
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs and str(gs.get("game_mode")) == "multiplayer":
+		var nc: Node = get_node_or_null("/root/NetworkClient")
+		if nc and nc.has_method("send_fire_arrow") and astra_id.is_empty():
+			nc.send_fire_arrow(origin, dir, power, "")
+
+
+func _on_player_took_damage(_amount: float, _new_hp: float, source_astra_id: String) -> void:
+	add_camera_shake(0.85 if not source_astra_id.is_empty() else 0.25)
+
+
+func _on_opponent_took_damage(amount: float, new_hp: float, source_astra_id: String) -> void:
+	add_camera_shake(0.5 if not source_astra_id.is_empty() else 0.14)
+	if hud and hud.has_method("notify_hit_confirm"):
+		var was_crit: bool = bool(opponent_archer.get("last_hit_was_crit")) if opponent_archer else false
+		hud.notify_hit_confirm(was_crit)
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs and str(gs.get("game_mode")) == "multiplayer":
+		var nc: Node = get_node_or_null("/root/NetworkClient")
+		if nc and nc.has_method("send_hit"):
+			nc.send_hit(amount, new_hp)
+
+
+func _on_archer_defeated(archer: Node) -> void:
+	if match_ended:
+		return
+	var player_won: bool = (archer == opponent_archer)
+	_end_match("player" if player_won else "opponent")
+
+
+func _resolve_timeout_winner() -> void:
+	if match_ended:
+		return
+	var p_pct: float = player_archer.hp / max(1.0, player_archer.max_hp)
+	var o_pct: float = opponent_archer.hp / max(1.0, opponent_archer.max_hp)
+	if abs(p_pct - o_pct) < 0.001:
+		_end_match("draw")
+	elif p_pct > o_pct:
+		_end_match("player")
+	else:
+		_end_match("opponent")
+
+
+func _end_match(winner: String) -> void:
+	match_ended = true
+	match_active = false
+	if player_archer:
+		player_archer.match_active = false
+	if opponent_archer:
+		opponent_archer.match_active = false
+
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs:
+		gs.set("winner_id", winner)
+
+	var audio := get_node_or_null("/root/AudioManager")
+	if audio and audio.has_method("play_sfx"):
+		audio.play_sfx("conch_victory" if winner == "player" else "conch_defeat", 1.0, 0.0)
+	if audio and audio.has_method("play_narrator"):
+		var cue: String = "victory" if winner == "player" else "defeat"
+		get_tree().create_timer(0.75).timeout.connect(func():
+			if is_instance_valid(self):
+				var a := get_node_or_null("/root/AudioManager")
+				if a and a.has_method("play_narrator"):
+					a.play_narrator(cue)
+		)
+
+	if gs and str(gs.get("game_mode")) == "multiplayer":
+		var nc: Node = get_node_or_null("/root/NetworkClient")
+		if nc and nc.has_method("send_match_over"):
+			nc.send_match_over(winner)
+
+	if hud and hud.has_method("show_match_result"):
+		var is_victory: bool = (winner == "player")
+		var w_name: String = player_archer.display_name if is_victory else (opponent_archer.display_name if winner == "opponent" else "Draw")
+		var subtitle: String = "%s vs %s" % [player_archer.display_name, opponent_archer.display_name]
+		hud.show_match_result(is_victory, w_name, subtitle)
+	elif _fallback_status_label:
+		_fallback_status_label.text = "MATCH OVER — WINNER: %s" % winner.to_upper()
+
+
+func _on_remote_state(state: Dictionary) -> void:
+	if opponent_archer and opponent_archer.is_remote:
+		opponent_archer.apply_remote_state(state)
+
+
+func _on_remote_fired(data: Dictionary) -> void:
+	if not opponent_archer or not opponent_archer.is_remote:
+		return
+	var origin: Vector3 = _to_vec3(data.get("origin", [0, 1.5, 0]))
+	var dir: Vector3 = _to_vec3(data.get("dir", [0, 0, -1])).normalized()
+	var power: float = float(data.get("power", 1.0))
+	var astra_id: String = str(data.get("astra_id", ""))
+	opponent_archer.spawn_remote_shot(origin, dir, power, astra_id)
+
+
+func _on_remote_cast_astra(data: Dictionary) -> void:
+	if not opponent_archer or not opponent_archer.is_remote:
+		return
+	var astra_id: String = str(data.get("astra_id", "agneyastra"))
+	var origin: Vector3 = _to_vec3(data.get("origin", opponent_archer.global_position + Vector3(0, 1.5, 0)))
+	var target: Vector3 = _to_vec3(data.get("target", player_archer.global_position))
+	var dir: Vector3 = (target - origin).normalized()
+	opponent_archer.spawn_remote_shot(origin, dir, 1.2, astra_id)
+	var gs: Node = get_node_or_null("/root/GameState")
+	var a_name: String = str(gs.get_astra(astra_id).get("name", astra_id.capitalize())) if gs else astra_id.capitalize()
+	var accent: Color = gs.get_astra(astra_id).get("color_primary", Color(1.0, 0.82, 0.30)) if gs else Color(1.0, 0.82, 0.30)
+	if hud and hud.has_method("show_astra_callout"):
+		hud.show_astra_callout(opponent_archer.display_name, a_name, accent)
+
+
+func _on_remote_hit(data: Dictionary) -> void:
+	if player_archer and data.has("new_hp"):
+		player_archer.hp = clamp(float(data["new_hp"]), 0.0, player_archer.max_hp)
+		_on_player_stats_changed(player_archer.hp, player_archer.max_hp, player_archer.energy, player_archer.max_energy, player_archer.quiver, player_archer.max_quiver)
+		if player_archer.hp <= 0.0 and not match_ended:
+			_end_match("opponent")
+
+
+func _on_remote_disconnected() -> void:
+	if not match_ended:
+		_end_match("player")
+
+
+func _to_vec3(val) -> Vector3:
+	if val is Vector3:
+		return val
+	if val is Array and val.size() >= 3:
+		return Vector3(float(val[0]), float(val[1]), float(val[2]))
+	return Vector3.ZERO
+
+
+func _toggle_pause() -> void:
+	if match_ended:
+		return
+	is_paused = not is_paused
+	if hud and hud.has_method("set_paused"):
+		hud.set_paused(is_paused)
+
+
+func _on_rematch_requested() -> void:
+	get_tree().reload_current_scene()
+
+
+func _on_menu_requested() -> void:
+	var gs: Node = get_node_or_null("/root/GameState")
+	if gs and str(gs.get("game_mode")) == "multiplayer":
+		var nc: Node = get_node_or_null("/root/NetworkClient")
+		if nc and nc.has_method("leave_room"):
+			nc.leave_room()
+	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")

@@ -1,0 +1,30 @@
+# Godot 4 cache & local builds
+godot/.godot/
+dist/
+*.apk
+*.aab
+*.pck
+*.x86_64
+
+# Python / Cloud Run local vendoring & cache
+backend/vendor/
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+
+# Secrets & keystores (never commit)
+.env
+.env.*
+*.keystore
+*.jks
+sfx_config.cfg
+net_config.cfg
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*~
