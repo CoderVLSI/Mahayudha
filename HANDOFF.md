@@ -22,7 +22,7 @@ Last updated 2026-12-28. Read this first, then `README.md`.
 
 | Command (`godot4 --headless --path godot --fixed-fps 60 --script ...`) | Result |
 |---|---|
-| `res://tests/playtest.gd -- matches=0` | 93 checks |
+| `res://tests/playtest.gd -- matches=0` | 99 checks |
 | `res://tests/playtest.gd -- level=1 matches=8` (0 easy, 1 normal, 2 hard) | bot wins 8/8, 6/8, 2/8; about 25 s a duel |
 | `res://tests/mace_playtest.gd` | 38 checks |
 | `res://tests/menu_test.gd` | 32 checks, all menu screens |
@@ -32,7 +32,7 @@ Last updated 2026-12-28. Read this first, then `README.md`.
 ### Not done
 
 - Antigravity did not deliver 28 files: icons `astra_vasavishakti` and `mahayudha_emblem`; all 10 of `fx/`; 4 backgrounds and 2 app icons; models banyan, chariot, chariot_broken, palace, war_tent, weapon_rack; 4 music tracks. **There is no music.**
-- Never tested: a two-player online duel, a real phone (speed, heat, touch feel).
+- Never tested: an online duel over the internet against the hosted server (only on one machine), a real phone (speed, heat, touch feel).
 - Five hero portraits show the older designs. Offer to change them, do not change unasked.
 
 ## What the owner asked for
