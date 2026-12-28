@@ -5,6 +5,7 @@ uniform vec4 ground_color : source_color = vec4(0.30, 0.20, 0.13, 1.0);
 uniform vec4 sun_color : source_color = vec4(1.0, 0.90, 0.62, 1.0);
 uniform sampler2D panorama : filter_linear, repeat_enable; // upper half, sqrt(value / 2.5)
 uniform float panorama_turn = 0.0;
+uniform float sunset : hint_range(0.0, 1.0) = 0.0; // 1 = the sun is going down
 uniform vec4 storm_tint : source_color = vec4(1.0, 1.0, 1.0, 1.0);
 uniform float storm_amount : hint_range(0.0, 1.0) = 0.0;
 
@@ -24,6 +25,13 @@ void sky() {
 	vec3 horizon = vec3(0.98, 0.70, 0.44);
 	float haze = exp(-up * 6.5);
 	sky_col = mix(sky_col * vec3(0.92, 0.94, 1.0), horizon * (0.55 + 0.35 * dot(sky_col, vec3(0.33))), haze * 0.72);
+
+	// Low sun: ember horizon under a violet dusk, clouds lit from below
+	float near_sun = pow(max(dot(normalize(vec3(dir.x, 0.0, dir.z) + 1e-4), normalize(vec3(sdir.x, 0.0, sdir.z))), 0.0), 3.0);
+	vec3 dusk = mix(mix(vec3(0.72, 0.27, 0.14), vec3(1.0, 0.50, 0.16), near_sun), vec3(0.13, 0.11, 0.24), smoothstep(0.0, 0.52, up));
+	float cloud = clamp(dot(pano, vec3(0.33)), 0.0, 1.0);
+	dusk *= 0.70 + 0.75 * smoothstep(0.45, 1.0, cloud);
+	sky_col = mix(sky_col, dusk, sunset);
 
 	// Darken & tint dramatically during ultimate Astra casts (like twilight eclipse)
 	sky_col = mix(sky_col, sky_col * storm_tint.rgb * 0.22, s_amt);

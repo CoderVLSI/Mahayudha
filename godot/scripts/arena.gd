@@ -194,10 +194,15 @@ func _setup_environment() -> void:
 	sun_light.light_energy = _base_sun_energy
 	sun_light.rotation_degrees = Vector3(-30.0, 42.0, 0.0)
 	sun_light.shadow_enabled = true
+	sun_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS  # phones
 	sun_light.shadow_opacity = 0.72
 	sun_light.directional_shadow_max_distance = 60.0
 	add_child(sun_light)
-	# Put the photographed sunset under the real sun.
+	_aim_sky()
+
+
+## Put the photographed sunset under the real sun.
+func _aim_sky() -> void:
 	if sky_material is ShaderMaterial:
 		var to_sun := sun_light.basis.z
 		(sky_material as ShaderMaterial).set_shader_parameter("sun_dir", to_sun)
@@ -455,6 +460,9 @@ func _spawn_archers() -> void:
 	player_archer.opponent_node = opponent_archer
 	opponent_archer.opponent_node = player_archer
 
+	var gs_level: int = get_node("/root/GameState").difficulty
+	opponent_archer.ai_skill = [0.05, 0.45, 0.9][clampi(gs_level, 0, 2)]
+	opponent_archer._ai_astra_delay = lerpf(7.0, 3.0, opponent_archer.ai_skill)
 	# Each hero's own chariot waits behind them, off the line of fire.
 	for pair in [[player_archer, 0.30], [opponent_archer, 0.30]]:
 		var home: Vector3 = pair[0].global_position
@@ -695,7 +703,7 @@ func _update_crosshair_aim(delta: float) -> void:
 			is_locked_on = true
 			aim_point = pts[1]
 	player_archer.aim_target = opponent_archer if is_locked_on else null
-	player_archer.aim_assist_lead = 0.7 if hud and hud.has_method("is_touch_mode") and hud.is_touch_mode() else 0.5
+	player_archer.aim_assist_lead = 0.85 if hud and hud.has_method("is_touch_mode") and hud.is_touch_mode() else 0.75
 
 	if player_archer.has_method("set_aim_point"):
 		player_archer.set_aim_point(aim_point)

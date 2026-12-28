@@ -64,7 +64,7 @@ const CHARACTERS: Dictionary = {
 		"bow_name": "Gandiva",
 		"lore": "Unrivaled archer of dharma whose twin quivers never falter upon Kurukshetra.",
 		"level": 5,
-		"max_hp": 1000.0,
+		"max_hp": 1600.0,
 		"max_energy": 100.0,
 		"energy_regen": 8.5,
 		"move_speed": 8.4,
@@ -94,7 +94,7 @@ const CHARACTERS: Dictionary = {
 		"bow_name": "Vijaya",
 		"lore": "Sun-born sovereign clad in golden Kavach whose blazing shafts shatter all shields.",
 		"level": 5,
-		"max_hp": 1020.0,
+		"max_hp": 1640.0,
 		"max_energy": 100.0,
 		"energy_regen": 8.0,
 		"move_speed": 8.0,
@@ -124,7 +124,7 @@ const CHARACTERS: Dictionary = {
 		"bow_name": "Silver Greatbow",
 		"lore": "Undefeated guardian of Hastinapura combining towering resilience with glacial precision.",
 		"level": 5,
-		"max_hp": 1160.0,
+		"max_hp": 1860.0,
 		"max_energy": 100.0,
 		"energy_regen": 7.6,
 		"move_speed": 7.3,
@@ -154,7 +154,7 @@ const CHARACTERS: Dictionary = {
 		"bow_name": "Gilded Ashbow",
 		"lore": "Master preceptor of every celestial weapon, cycling devastating Astras with unmatched speed.",
 		"level": 5,
-		"max_hp": 960.0,
+		"max_hp": 1540.0,
 		"max_energy": 115.0,
 		"energy_regen": 10.5,
 		"move_speed": 8.1,
@@ -184,7 +184,7 @@ const CHARACTERS: Dictionary = {
 		"bow_name": "Emerald Ashbow",
 		"lore": "Immortal sage-warrior prized for blinding footwork, rapid volleys, and lethal precision.",
 		"level": 5,
-		"max_hp": 940.0,
+		"max_hp": 1500.0,
 		"max_energy": 100.0,
 		"energy_regen": 9.2,
 		"move_speed": 9.4,
@@ -214,7 +214,7 @@ const CHARACTERS: Dictionary = {
 		"bow_name": "Rudra Warbow",
 		"lore": "Drona's deathless son, born with a gem upon his brow and the wrath of Rudra in his arrows.",
 		"level": 5,
-		"max_hp": 930.0,
+		"max_hp": 1480.0,
 		"max_energy": 110.0,
 		"energy_regen": 9.4,
 		"move_speed": 8.6,
@@ -745,7 +745,7 @@ var selected_astras: Array[String] = [
 ]
 var game_mode: String = "solo_ai"  # "solo_ai" | "multiplayer"
 var mace_hero: String = "bhima"
-var mace_difficulty: int = 1  # 0 easy, 1 normal, 2 hard
+var difficulty: int = 1  # 0 easy, 1 normal, 2 hard
 var match_duration: float = DEFAULT_MATCH_DURATION
 var winner_id: String = ""  # "player", "opponent", "draw", or ""
 var player_name: String = "Arjuna"

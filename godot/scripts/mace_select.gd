@@ -42,7 +42,7 @@ func _ready() -> void:
 	var back := _button("BACK", Color(0.6, 0.6, 0.7), Vector2(130, 44))
 	back.pressed.connect(queue_free)
 	levels.add_child(back)
-	_set_level(gs.mace_difficulty)
+	_set_level(gs.difficulty)
 
 
 func _card(hero: String, d: Dictionary) -> Control:
@@ -73,7 +73,7 @@ func _card(hero: String, d: Dictionary) -> Control:
 
 
 func _set_level(i: int) -> void:
-	get_node("/root/GameState").mace_difficulty = i
+	get_node("/root/GameState").difficulty = i
 	for k in _level_buttons.size():
 		_level_buttons[k].modulate = Color.WHITE if k == i else Color(1, 1, 1, 0.45)
 

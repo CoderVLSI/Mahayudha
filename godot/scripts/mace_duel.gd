@@ -42,7 +42,7 @@ func _fighter(hero: String, mine: bool) -> MaceFighter:
 	var gs := get_node("/root/GameState")
 	var f := MaceFighter.new()
 	f.name = "Player" if mine else "Opponent"
-	f.configure(hero, gs.MACE_FIGHTERS[hero], mine, DIFFICULTY[clampi(gs.mace_difficulty, 0, 2)])
+	f.configure(hero, gs.MACE_FIGHTERS[hero], mine, DIFFICULTY[clampi(gs.difficulty, 0, 2)])
 	add_child(f)
 	return f
 

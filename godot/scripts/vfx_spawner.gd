@@ -299,7 +299,8 @@ static func spawn_shockwave(parent: Node, at: Vector3, radius: float) -> void:
 	var chip := BoxMesh.new()
 	chip.size = Vector3(0.09, 0.07, 0.08)
 	var cm := StandardMaterial3D.new()
-	cm.albedo_color = Color(0.36, 0.29, 0.21)
+	cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cm.albedo_color = Color(0.42, 0.32, 0.22)
 	chip.material = cm
 	stones.mesh = chip
 	_schedule_cleanup(root, 1.6)

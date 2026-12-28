@@ -1,6 +1,6 @@
 # Handoff: Mahayudha
 
-Last updated 2026-12-28. Read this first, then `README.md` (which is partly out of date, see "Later").
+Last updated 2026-12-28. Read this first, then `README.md`.
 
 ## Where things stand
 
@@ -10,16 +10,29 @@ Last updated 2026-12-28. Read this first, then `README.md` (which is partly out 
 
 ### Done
 
-- Six heroes with a 76-bone skeleton and 26 animations, including Ashwatthama (`ashwatthama`). His portrait is the owner's own painting: keep it.
-- Bow draws and releases properly, mouse aiming, arrow lead and drop compensation, perfect shots, headshots, damage numbers, real pause and pause menu, draw result, match stats, online hit/rematch handling (**online play is not tested**).
-- 16 astras (8 new). All 16 pass the damage and status-effect checks. The new icons are placeholders.
-- `anti-gravity.md`: the order sheet for assets Antigravity will make. It delivers to `incoming_assets/` on branch `antigravity-assets`. Section 15 says where each folder goes in the game.
+- Six archers on the owner's own models, bows, arrows and **chariots with horses** (`tools/world/fit_chariots.py`, `war_chariot.gd`). Ashwatthama's portrait is the owner's painting: keep it.
+- **Mace duels** (owner chose a separate mode; archery stays): `mace_duel.gd`, `mace_fighter.gd` (all rules), `mace_rig.gd`, `mace_select.gd`. Bodies and maces are **stand-ins** made by `tools/characters/mace_standins.py` until the owner sends Bhima, Duryodhana and two maces.
+- **Antigravity's assets** (branch `antigravity-assets`, 146 files) are fitted by `tools/world/fit_antigravity.py`: 8 astra icons, 70 voices, 42 sounds, ambience, fonts, ground/rock/stone/cloth textures, sky, rocks.
+- New world: `battlefield.gd` (mountains, grass, surfaces), `battle_ground.gdshader`, sky photograph.
+- **Main menu**: `menu_stage.gd` (live battlefield, one camera shot per menu line, slow tour when idle), `menu_item.gd`, `main_menu.gd`.
+- Difficulty Easy/Normal/Hard for both modes (`GameState.difficulty`, `archer.gd` `ai_skill`). Archer health is 1.6 times what it was.
 
-- **The owner's six hero models, six bows and six arrows are in the game** (see job 1).
+### Tests (all pass)
+
+| Command (`godot4 --headless --path godot --fixed-fps 60 --script ...`) | Result |
+|---|---|
+| `res://tests/playtest.gd -- matches=0` | 93 checks |
+| `res://tests/playtest.gd -- level=1 matches=8` (0 easy, 1 normal, 2 hard) | bot wins 8/8, 6/8, 2/8; about 25 s a duel |
+| `res://tests/mace_playtest.gd` | 38 checks |
+| `res://tests/menu_test.gd` | 12 checks |
+| `cd backend && python -m pytest` | 5 tests |
 
 ### Not done
 
-- 7 of 94 playtest checks fail (six touch, one headshot), and the AI is too strong (below).
+- Antigravity did not deliver 28 files: icons `astra_vasavishakti` and `mahayudha_emblem`; all 10 of `fx/`; 4 backgrounds and 2 app icons; models banyan, chariot, chariot_broken, palace, war_tent, weapon_rack; 4 music tracks. **There is no music.**
+- Character, astra and lobby screens still have the old flat look.
+- Never tested: a two-player online duel, a real phone (speed, heat, touch feel).
+- Five hero portraits show the older designs. Offer to change them, do not change unasked.
 
 ## What the owner asked for
 
@@ -29,7 +42,8 @@ Last updated 2026-12-28. Read this first, then `README.md` (which is partly out 
 4. `anti-gravity.md`, so Antigravity makes the assets and Claude adds them.
 5. **"Use my models"**: replace the six heroes with the ones from their `Kurukshetra_Warriors.zip`.
 
-6. Asked on 2026-12-28 whether to turn the game from an archery duel into a Mahabharata battler, adding **Bhima and Duryodhana with maces**. Answer given: yes, by adding melee next to the bows. Nothing built yet.
+6. Bhima and Duryodhana with maces, as a **separate mode** (decided 2026-12-28).
+7. "Make main menu AAA" (2026-12-28).
 
 Agreements: ask before spending Tripo, Higgsfield or ElevenLabs credits. No pull request unless asked. Show before and after.
 
@@ -39,33 +53,6 @@ Agreements: ask before spending Tripo, Higgsfield or ElevenLabs credits. No pull
 - `tools/characters/fit_bows.py` (run in Blender) prepares `Kurukshetra_Bows_and_Arrows.zip`: thins bows from about 50k to 20-27k triangles and keeps their `Draw` shape. `hero_bow.gd` bends the bow and draws the string to the fingers.
 - The zips are not in the repo. They are only needed to run these scripts again or to add more heroes.
 - Known limits: the pack's texture is stretched on the sides of head and body, visible only close up. Hero portraits still show the older designs; the pack has matching `References/*_Head.png` (offer them, keep the owner's Ashwatthama painting).
-
-## Next job 2: finish the playtest fixes
-
-Run from the repo root:
-
-```bash
-godot4 --headless --path godot --fixed-fps 60 --script res://tests/playtest.gd -- matches=6
-```
-
-Last result: 87 of 94 passed with `matches=1` (the number of checks grows with `matches`). (`Parameter "m" is null` is only noise from running without a display.)
-
-| Failing check | Notes |
-|---|---|
-| Joystick moves, fire while moving, fire-thumb aim, release off the button, astra button, right-side swipe | All touch. **Cause not confirmed.** Headless ignored the 1280 x 720 window size (it reported 64 x 64, viewport 1280 x 1280), so injected touches may land in the wrong place. Fix the test's coordinates first, then judge the game code (`_bind_touch` and `_input` in `hud.gd`) |
-| Headshot | Aiming at the head did not register. Check `_hit_point` height, the 1.56 m limit in `apply_hit`, and the lock-on point |
-
-**Balance:** the test bot lost 6 of 6, in 16 s on average. It hit 15%, the AI 33–66%. Aim for 60–90 s fights that an average player wins about half the time. Lower AI accuracy and astra rate, or raise health. Also check why the player's accuracy is so low: arrow lead or lock may be off.
-
-## Next job 3: Antigravity's assets
-
-When the owner says they are pushed: fetch `antigravity-assets`, run the checker from section 12 of `anti-gravity.md`, look at and listen to the files, then place them as section 15 says. `audio_manager.gd` has no loader for real sound effects or music yet.
-
-## Later
-
-- World and effects: ground, grass, rocks, tents, palace, sky, soft particles, less glare on ground sigils. `godot/assets/textures/world/` has textures that are not used yet. The arena layout is in `arena.gd`, `_setup_battlefield_props`.
-- Backend unit tests and a two-player online test have not been run (`backend/requirements.txt` needs a virtualenv; `MAHAYUDHA_BACKEND_URL` selects the server).
-- README still says five heroes and eight astras.
 
 ## Good to know
 

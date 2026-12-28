@@ -1,6 +1,6 @@
 # Mahayudha
 
-A stylized-AAA 3D Kurukshetra archery battler built with **Godot 4.3**, procedurally modeled **Blender 4.0** assets, synthesized & AI-extensible **Shankha / Astra SFX**, custom **GLSL shaders**, and a **Cloud Run-ready FastAPI + WebSocket multiplayer backend**.
+A 3D Kurukshetra battler with **archery duels** (six heroes, 16 astras) and **mace duels** (Bhima vs Duryodhana), built with **Godot 4.3**, procedurally modeled **Blender 4.0** assets, synthesized & AI-extensible **Shankha / Astra SFX**, custom **GLSL shaders**, and a **Cloud Run-ready FastAPI + WebSocket multiplayer backend**.
 
 ---
 
@@ -12,27 +12,31 @@ Mahayudha/
 │   ├── project.godot            # Godot 4.3 project config (1280x720, gl_compatibility)
 │   ├── export_presets.cfg       # Linux Desktop & Android APK export presets
 │   ├── autoload/
-│   │   ├── game_state.gd        # 5-hero roster, 8-Astra library, match state
+│   │   ├── game_state.gd        # 6 archers, 2 mace fighters, 16 astras, match state
 │   │   ├── audio_manager.gd     # 19 procedural PCM SFX + AI SFX API integration
 │   │   └── network_client.gd    # REST room management + WebSocket match relay
 │   ├── scenes/
-│   │   ├── main_menu.tscn       # Title screen & Audio/API Settings modal
+│   │   ├── main_menu.tscn       # Live 3D title screen & settings
 │   │   ├── char_select.tscn     # Hero roster & classic duel presets
-│   │   ├── astra_select.tscn    # 8-Astra library & 5-slot loadout deck
+│   │   ├── astra_select.tscn    # 16-Astra library & 5-slot loadout deck
 │   │   ├── multiplayer_lobby.tscn # Room-code creation/join lobby
 │   │   ├── arena.tscn           # 3D Kurukshetra battlefield
+│   │   ├── mace_duel.tscn       # Bhima vs Duryodhana
 │   │   └── hud.tscn             # Battle HUD, Astra bar, timer, Victory/Defeat
 │   ├── scripts/
 │   │   ├── arena.gd             # Battlefield orchestration, camera, 5:00 timer
 │   │   ├── archer.gd            # Player, tactical AI, & remote archer controller
 │   │   ├── projectile.gd        # Arrow & Astra projectiles (homing, volley, AoE)
 │   │   ├── vfx_spawner.gd       # Ground sigils, sky beams, vortices, arrow trails
+│   │   ├── battlefield.gd       # Terrain, grass, surfaces
+│   │   ├── mace_*.gd            # Mace duel: fighter, rig, scene, selection
+│   │   ├── menu_stage.gd        # Living battlefield behind the main menu
 │   │   └── *.gd                 # UI scene controllers
 │   ├── shaders/                 # 6 custom .gdshader files (sky, sigil, beam, vortex, plume, trail)
 │   └── assets/
-│       ├── models/              # 15 glTF 2.0 (.glb) heroes, arrow, mountain ridge & props (1.4 MB)
-│       ├── icons/               # 15 PNG portraits, Astra icons, quiver & logo
-│       └── audio/voices/        # 39 ElevenLabs eleven_v4 MP3 voice lines (675 KB, offline-ready)
+│       ├── models/              # Heroes, bows, arrows, maces, chariots and props (.glb)
+│       ├── icons/               # Portraits, Astra icons, quiver & logo
+│       └── audio/               # Voices, sound effects and ambience
 ├── backend/
 │   ├── main.py                  # FastAPI + WebSockets relay & /api/sfx/generate proxy
 │   ├── requirements.txt
@@ -69,7 +73,7 @@ Touch controls are automatically displayed on Android / touch-enabled devices (`
 - **Bottom-left virtual joystick** — multi-touch movement & strafing.
 - **Right-half screen drag** — smooth 2D yaw + pitch crosshair aiming with soft target lock-on.
 - **Bottom-right combat cluster** — `FIRE BOW` (hold to draw with charge ring, release to fire), `DODGE`, `JUMP`, 5 Astra skill buttons (`1`–`5`), quiver counter, and `R` reload.
-- **Dynamic crosshair & procedural animations** — ornate gold reticle contracts as you draw, shifts crimson-gold on target lock, and flashes an X-hitmarker on impact/crit; all 5 heroes feature procedural idle breathing, run/strafe lean + footstep dust, sideways bow-draw stance & recoil, 360° dodge roll, jump stretch/landing squash, Astra cast surge, hit flinch, and defeat collapse.
+- **Dynamic crosshair & procedural animations** — ornate gold reticle contracts as you draw, shifts crimson-gold on target lock, and flashes an X-hitmarker on impact/crit; all heroes feature procedural idle breathing, run/strafe lean + footstep dust, sideways bow-draw stance & recoil, 360° dodge roll, jump stretch/landing squash, Astra cast surge, hit flinch, and defeat collapse.
 
 ---
 
@@ -82,6 +86,12 @@ Touch controls are automatically displayed on Android / touch-enabled devices (`
 | **Bhishmacharya** (`bhishmacharya`) | Silver Great Bow | Grand Patriarch — high HP & defense, glacial precision |
 | **Dronacharya** (`dronacharya`) | Gilded Bow | Supreme Guru — fast cooldowns, tactical mastery |
 | **Kripacharya** (`kripacharya`) | Curved Ash Bow | Royal Preceptor — agile, rapid fire, crisp crits |
+| **Ashwatthama** (`ashwatthama`) | Great Bow | Son of Drona — hits hard, wears less |
+
+### Mace duels
+
+**Bhima** (stronger, special *Earthquake*) against **Duryodhana** (faster, special *Diamond Body*, weak at the thighs).
+Left click attack (three-hit combo), right click block; block late to parry. On a phone use the round buttons. The pause menu lists every key.
 
 Classic duel presets are available in **Characters** (*Bhishma vs Arjuna*, *Drona vs Arjuna*, *Kripacharya vs Karna*).
 
@@ -99,6 +109,8 @@ Classic duel presets are available in **Characters** (*Bhishma vs Arjuna*, *Dron
 | **Pashupatastra** (`pashupatastra`) | Crimson-violet divine surge with armor pierce |
 | **Narayanastra** (`narayanastra`) | Radiant 5-arrow volley |
 | **Vajrastra** (`vajrastra`) | Thunderbolt shield-breaker |
+
+Eight more are in the game: open **Divine Astras** in the menu, or see `ASTRAS` in `godot/autoload/game_state.gd`.
 
 ---
 

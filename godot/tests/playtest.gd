@@ -49,7 +49,7 @@ func lmb(down: bool) -> void:
 
 func look(rel: Vector2) -> void:
 	var e := InputEventMouseMotion.new()
-	e.relative = rel
+	e.relative = root.get_final_transform().basis_xform(rel)  # window pixels, like touches below
 	e.position = Vector2(640, 330)
 	Input.parse_input_event(e)
 
@@ -125,12 +125,18 @@ func shot(hold: float) -> float:
 func run() -> void:
 	root.size = Vector2i(1280, 720)
 	await process_frame
-	await screens()
-	await bow()
-	await controls()
-	await astras()
-	await phone()
-	await endings()
+	var only_duels := false
+	for s in OS.get_cmdline_user_args():
+		if s.begins_with("level="):  # duels only, at that difficulty
+			root.get_node("GameState").difficulty = int(s.trim_prefix("level="))
+			only_duels = true
+	if not only_duels:
+		await screens()
+		await bow()
+		await controls()
+		await astras()
+		await phone()
+		await endings()
 	var matches := 6
 	for s in OS.get_cmdline_user_args():
 		if s.begins_with("matches="):
@@ -211,7 +217,7 @@ func controls() -> void:
 		if p.aim_world_point.y > o.global_position.y + 1.68:
 			break
 		look(Vector2(0, -1))
-		await physics_frame
+		await sec(0.08)  # the camera glides after the mouse
 	var hs: int = p.stats["headshots"]
 	var aim_y: float = p.aim_world_point.y
 	var at := [0.0]

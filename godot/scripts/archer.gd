@@ -97,6 +97,8 @@ var _ai_strafe_dir: float = 1.0
 var _ai_draw_target: float = 0.5
 var _ai_astra_delay: float = 2.6
 var _ai_dodge_cooldown: float = 0.0
+var ai_skill: float = 0.45  # 0 sparring partner, 1 merciless
+var _ai_error: Vector3 = Vector3.ZERO  # how far off this shot is, in metres
 
 # Remote interpolation state
 var _remote_target_pos: Vector3 = Vector3.ZERO
@@ -597,7 +599,7 @@ func _process_ai(delta: float) -> void:
 	if _ai_decision_timer <= 0.0:
 		_ai_decision_timer = randf_range(0.85, 1.9)
 		_ai_strafe_dir = -1.0 if randf() < 0.5 else 1.0
-		_ai_draw_target = randf_range(0.32, 0.85)
+		_ai_draw_target = randf_range(lerpf(0.6, 0.34, ai_skill), lerpf(1.15, 0.8, ai_skill))
 
 	# Dodge incoming projectiles occasionally with fair reaction
 	if _ai_dodge_cooldown <= 0.0 and dodge_cooldown <= 0.0 and not is_dodging:
@@ -606,7 +608,7 @@ func _process_ai(delta: float) -> void:
 				var pdist: float = proj.global_position.distance_to(global_position)
 				if pdist < 11.0:
 					proj.set_meta("ai_seen", true)  # one honest reaction roll per shot
-					if randf() > (0.42 if proj.astra_id.is_empty() else 0.55):
+					if randf() > lerpf(0.12, 0.5, ai_skill) + (0.0 if proj.astra_id.is_empty() else 0.12):
 						continue
 					start_dodge(right_vec * _ai_strafe_dir)
 					_ai_dodge_cooldown = 2.4
@@ -646,8 +648,9 @@ func _process_ai(delta: float) -> void:
 				ready_slots.append(i)
 		if ready_slots.size() > 0:
 			var chosen: int = ready_slots[randi() % ready_slots.size()]
+			_ai_new_error()
 			trigger_astra(chosen)
-			_ai_astra_delay = randf_range(3.2, 6.0)
+			_ai_astra_delay = randf_range(lerpf(10.0, 3.6, ai_skill), lerpf(15.0, 6.5, ai_skill))
 			return
 		_ai_astra_delay = 1.2
 
@@ -658,7 +661,15 @@ func _process_ai(delta: float) -> void:
 		else:
 			_advance_draw(delta)
 			if draw_time >= _ai_draw_target:
+				_ai_new_error()
 				trigger_draw_release()
+				shoot_cooldown += randf_range(0.0, lerpf(1.1, 0.15, ai_skill))
+
+
+## People miss sideways more than up and down, and more from further away.
+func _ai_new_error() -> void:
+	var spread: float = lerpf(0.050, 0.014, ai_skill) * global_position.distance_to(opponent_node.global_position)
+	_ai_error = global_transform.basis.x * randfn(0.0, spread) + Vector3.UP * randfn(0.0, spread * 0.4)
 
 
 func _face_opponent(delta: float) -> void:
@@ -1157,7 +1168,7 @@ func _get_aim_point() -> Vector3:
 	if has_custom_aim and is_player:
 		return aim_world_point
 	if is_instance_valid(opponent_node):
-		return opponent_node.global_position + Vector3(0, 1.32, 0)
+		return opponent_node.global_position + Vector3(0, 1.32, 0) + _ai_error
 	return _get_muzzle_position() - global_transform.basis.z * 20.0
 
 

@@ -1,9 +1,8 @@
 extends Control
 
 # Mahayudha — Main Menu
-# Deep obsidian-navy translucent panels, antique hammered gold borders (#D8A944),
-# glowing parchment/ivory typography, animated sacred mandala backdrop,
-# and Audio/API Settings modal wired to AudioManager and NetworkClient.
+# A live battlefield (MenuStage) fills the screen; each choice has its own camera shot.
+# Also holds the Audio/API Settings modal wired to AudioManager and NetworkClient.
 
 const GOLD := Color(0.847, 0.663, 0.267, 1.0)         # #D8A944
 const GOLD_BRIGHT := Color(0.965, 0.835, 0.482, 1.0)  # #F6D57B
@@ -15,9 +14,15 @@ const IVORY_MUTED := Color(0.78, 0.72, 0.58, 0.92)
 const CRIMSON := Color(0.78, 0.20, 0.18, 1.0)
 const EMERALD := Color(0.14, 0.74, 0.44, 1.0)
 
-const LOGO_PATH := "res://assets/icons/mahayudha_logo.png"
+const LEVELS := ["EASY", "NORMAL", "HARD"]
 
-var _backdrop: _MenuBackdrop
+var _stage: MenuStage
+var _items: Array[MenuItem] = []
+var _caption: Label
+var _caption_title: Label
+var _level_btn: Button
+var _curtain: ColorRect
+var _leaving := false
 var _settings_overlay: Control
 var _volume_slider: HSlider
 var _volume_label: Label
@@ -28,101 +33,6 @@ var _backend_url_edit: LineEdit
 var _settings_status: Label
 
 static var _welcome_played: bool = false
-
-
-class _MenuBackdrop extends Control:
-	var _t: float = 0.0
-	var _motes: Array[Dictionary] = []
-
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var rng := RandomNumberGenerator.new()
-		rng.seed = 108
-		for i in range(42):
-			_motes.append({
-				"x": rng.randf(),
-				"y": rng.randf(),
-				"r": rng.randf_range(1.2, 3.4),
-				"speed": rng.randf_range(0.008, 0.026),
-				"drift": rng.randf_range(-0.008, 0.008),
-				"phase": rng.randf_range(0.0, TAU),
-				"gold": rng.randf() > 0.3,
-			})
-
-	func _process(delta: float) -> void:
-		_t += delta
-		queue_redraw()
-
-	func _draw() -> void:
-		var w: float = size.x
-		var h: float = size.y
-		if w <= 1.0 or h <= 1.0:
-			return
-
-		# Rich Kurukshetra dusk-to-obsidian vertical gradient
-		var bands := 18
-		for i in range(bands):
-			var f0: float = float(i) / float(bands)
-			var f1: float = float(i + 1) / float(bands)
-			var c: Color
-			if f0 < 0.55:
-				c = Color(0.04, 0.045, 0.095).lerp(Color(0.11, 0.075, 0.085), f0 / 0.55)
-			else:
-				c = Color(0.11, 0.075, 0.085).lerp(Color(0.20, 0.115, 0.055), (f0 - 0.55) / 0.45)
-			draw_rect(Rect2(0.0, f0 * h, w, (f1 - f0) * h + 1.5), c)
-
-		# Warm solar halo near bottom center horizon
-		var center := Vector2(w * 0.5, h * 0.42)
-		for ring in range(6):
-			var rad: float = (180.0 + ring * 75.0) * (minf(w, h) / 720.0)
-			var alpha: float = 0.055 - ring * 0.007
-			draw_circle(Vector2(w * 0.5, h * 0.88), rad, Color(0.95, 0.62, 0.22, maxf(alpha, 0.01)))
-
-		# Distant Kurukshetra mountain ridge silhouette
-		var ridge := PackedVector2Array([
-			Vector2(0.0, h),
-			Vector2(0.0, h * 0.78),
-			Vector2(w * 0.11, h * 0.70),
-			Vector2(w * 0.23, h * 0.76),
-			Vector2(w * 0.34, h * 0.66),
-			Vector2(w * 0.46, h * 0.74),
-			Vector2(w * 0.58, h * 0.68),
-			Vector2(w * 0.71, h * 0.75),
-			Vector2(w * 0.84, h * 0.64),
-			Vector2(w * 0.94, h * 0.73),
-			Vector2(w, h * 0.70),
-			Vector2(w, h),
-		])
-		draw_colored_polygon(ridge, Color(0.035, 0.032, 0.062, 0.72))
-
-		# Rotating sacred golden mandala / Chakra rings
-		var base_r: float = minf(w, h) * 0.38
-		draw_arc(center, base_r, 0.0, TAU, 96, Color(0.847, 0.663, 0.267, 0.12), 2.0)
-		draw_arc(center, base_r * 0.88, 0.0, TAU, 96, Color(0.847, 0.663, 0.267, 0.09), 1.5)
-		draw_arc(center, base_r * 0.62, 0.0, TAU, 64, Color(0.965, 0.835, 0.482, 0.08), 1.5)
-
-		var spokes := 16
-		var rot1: float = _t * 0.055
-		for s in range(spokes):
-			var a: float = rot1 + (float(s) / float(spokes)) * TAU
-			var p0 := center + Vector2(cos(a), sin(a)) * (base_r * 0.62)
-			var p1 := center + Vector2(cos(a), sin(a)) * base_r
-			draw_line(p0, p1, Color(0.847, 0.663, 0.267, 0.075), 1.2)
-			var diamond := PackedVector2Array([
-				p1 + Vector2(cos(a), sin(a)) * 8.0,
-				p1 + Vector2(cos(a + PI * 0.5), sin(a + PI * 0.5)) * 4.0,
-				p1 - Vector2(cos(a), sin(a)) * 6.0,
-				p1 + Vector2(cos(a - PI * 0.5), sin(a - PI * 0.5)) * 4.0,
-			])
-			draw_colored_polygon(diamond, Color(0.965, 0.835, 0.482, 0.11))
-
-		# Drifting ember / dust motes
-		for m in _motes:
-			var fy: float = fposmod(float(m["y"]) - _t * float(m["speed"]), 1.0)
-			var fx: float = fposmod(float(m["x"]) + sin(_t * 0.6 + float(m["phase"])) * 0.015 + _t * float(m["drift"]), 1.0)
-			var alpha: float = (0.35 + 0.35 * sin(_t * 2.2 + float(m["phase"]))) * (1.0 - fy * 0.35)
-			var col: Color = Color(0.98, 0.82, 0.42, alpha) if bool(m["gold"]) else Color(0.95, 0.50, 0.24, alpha)
-			draw_circle(Vector2(fx * w, fy * h), float(m["r"]), col)
 
 
 func _ready() -> void:
@@ -136,142 +46,158 @@ func _ready() -> void:
 
 
 func _build_ui() -> void:
-	# Animated Kurukshetra backdrop
-	_backdrop = _MenuBackdrop.new()
-	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(_backdrop)
+	_stage = MenuStage.new()
+	add_child(_stage)
 
-	# Outer ornamental frame border
-	var frame := Panel.new()
-	frame.set_anchors_preset(Control.PRESET_FULL_RECT)
-	frame.offset_left = 18
-	frame.offset_top = 18
-	frame.offset_right = -18
-	frame.offset_bottom = -18
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var frame_sb := StyleBoxFlat.new()
-	frame_sb.bg_color = Color(0, 0, 0, 0)
-	frame_sb.border_color = Color(GOLD.r, GOLD.g, GOLD.b, 0.42)
-	frame_sb.set_border_width_all(2)
-	frame_sb.set_corner_radius_all(6)
-	frame.add_theme_stylebox_override("panel", frame_sb)
-	add_child(frame)
+	var shade := ColorRect.new()
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shade.material = ShaderMaterial.new()
+	shade.material.shader = load("res://shaders/menu_shade.gdshader")
+	add_child(shade)
 
-	var center_vbox := VBoxContainer.new()
-	center_vbox.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center_vbox.offset_left = 40
-	center_vbox.offset_top = 28
-	center_vbox.offset_right = -40
-	center_vbox.offset_bottom = -28
-	center_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-	center_vbox.add_theme_constant_override("separation", 9)
-	add_child(center_vbox)
-
-	# Epic Mahayudha title emblem
-	var logo_box := VBoxContainer.new()
-	logo_box.alignment = BoxContainer.ALIGNMENT_CENTER
-	logo_box.add_theme_constant_override("separation", 6)
-	center_vbox.add_child(logo_box)
-
-	var logo_tex := _load_texture_safe(LOGO_PATH)
-	if logo_tex != null:
-		var logo_rect := TextureRect.new()
-		logo_rect.texture = logo_tex
-		logo_rect.custom_minimum_size = Vector2(360, 128)
-		logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		logo_rect.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		logo_box.add_child(logo_rect)
-	else:
-		var emblem_panel := PanelContainer.new()
-		emblem_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		emblem_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.06, 0.05, 0.09, 0.72), GOLD_BRIGHT, 2, 12, 24, 10))
-		var emblem_lbl := Label.new()
-		emblem_lbl.text = "⚔  KURUKSHETRA  ⚔"
-		emblem_lbl.add_theme_font_size_override("font_size", 16)
-		emblem_lbl.add_theme_color_override("font_color", GOLD_BRIGHT)
-		emblem_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		emblem_panel.add_child(emblem_lbl)
-		logo_box.add_child(emblem_panel)
+	var col := VBoxContainer.new()
+	col.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	col.offset_left = 64
+	col.offset_right = 700
+	col.offset_top = 40
+	col.offset_bottom = -40
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 2)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(col)
 
 	var title := Label.new()
 	title.text = "MAHAYUDHA"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 54)
-	title.add_theme_color_override("font_color", GOLD_BRIGHT)
-	title.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.01, 0.95))
-	title.add_theme_constant_override("outline_size", 6)
-	logo_box.add_child(title)
+	title.add_theme_font_size_override("font_size", 78)
+	title.add_theme_constant_override("outline_size", 10)
+	title.add_theme_color_override("font_outline_color", Color(0.10, 0.03, 0.01, 0.75))
+	title.material = ShaderMaterial.new()
+	title.material.shader = load("res://shaders/gold_title.gdshader")
+	title.material.set_shader_parameter("height", 104.0)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(title)
 
 	var subtitle := Label.new()
-	subtitle.text = "EPIC ARCHERY DUELS OF KURUKSHETRA"
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle.add_theme_font_size_override("font_size", 15)
-	subtitle.add_theme_color_override("font_color", IVORY_MUTED)
-	logo_box.add_child(subtitle)
+	subtitle.text = "T H E   G R E A T   W A R   O F   K U R U K S H E T R A"
+	subtitle.add_theme_font_size_override("font_size", 16)
+	subtitle.add_theme_color_override("font_color", Color(0.95, 0.80, 0.56))
+	subtitle.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+	col.add_child(subtitle)
 
-	# Ornamental gold divider
-	var div := ColorRect.new()
-	div.custom_minimum_size = Vector2(360, 2)
-	div.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	div.color = Color(GOLD.r, GOLD.g, GOLD.b, 0.7)
-	center_vbox.add_child(div)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 26
+	col.add_child(gap)
 
-	# Main button stack inside translucent obsidian card
-	var menu_panel := PanelContainer.new()
-	menu_panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	menu_panel.custom_minimum_size = Vector2(410, 0)
-	menu_panel.add_theme_stylebox_override("panel", _make_panel_style(OBSIDIAN, GOLD, 2, 10, 26, 20))
-	center_vbox.add_child(menu_panel)
+	var gs := get_node("/root/GameState")
+	var duel := "%s  vs  %s" % [_get_char_name(gs, gs.selected_player_char, "Arjuna"), _get_char_name(gs, gs.selected_opponent_char, "Karna")]
+	_add_item(col, "ARCHERY DUEL", true, "archery", duel, _on_play_solo_pressed)
+	_add_item(col, "MACE DUEL", true, "mace", "Bhima  vs  Duryodhana", _on_mace_pressed)
+	_add_item(col, "WARRIORS", false, "warrior", "Choose your archer and your rival", _on_characters_pressed)
+	_add_item(col, "DIVINE ASTRAS", false, "astra", "Pick the five astras you carry into battle", _on_astras_pressed)
+	_add_item(col, "PLAY WITH A FRIEND", false, "chariot", "Share a room code and duel online", _on_multiplayer_pressed)
+	_add_item(col, "SETTINGS", false, "wide", "Sound, voices and server", _on_settings_pressed)
+	if not OS.has_feature("web"):
+		_add_item(col, "QUIT", false, "wide", "Leave the field", _on_quit_pressed)
+	for i in _items.size():
+		_items[i].focus_neighbor_top = _items[i - 1].get_path()
+		_items[i].focus_neighbor_bottom = _items[(i + 1) % _items.size()].get_path()
 
-	var btn_col := VBoxContainer.new()
-	btn_col.add_theme_constant_override("separation", 7)
-	menu_panel.add_child(btn_col)
+	_build_caption()
+	_curtain = ColorRect.new()
+	_curtain.color = Color.BLACK
+	_curtain.z_index = 50
+	_curtain.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_curtain)
+	_open()
 
-	var play_btn := _make_epic_button("PLAY (SOLO DUEL)", true)
-	play_btn.pressed.connect(_on_play_solo_pressed)
-	btn_col.add_child(play_btn)
 
-	var mace_btn := _make_epic_button("MACE DUEL (BHIMA VS DURYODHANA)", true)
-	mace_btn.pressed.connect(func() -> void:
-		_play_sfx("ui_select")
-		add_child(MaceSelect.new())
+func _add_item(col: Control, text: String, big: bool, shot: String, about: String, action: Callable) -> void:
+	var item := MenuItem.make(text, big)
+	item.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	item.focus_entered.connect(func() -> void:
+		_play_sfx("ui_hover")
+		_caption_title.text = text
+		_caption.text = about
+		_stage.show_shot(shot)
 	)
-	btn_col.add_child(mace_btn)
+	item.pressed.connect(action)
+	col.add_child(item)
+	_items.append(item)
 
-	var chars_btn := _make_epic_button("CHARACTERS", false)
-	chars_btn.pressed.connect(_on_characters_pressed)
-	btn_col.add_child(chars_btn)
 
-	var astras_btn := _make_epic_button("ASTRAS", false)
-	astras_btn.pressed.connect(_on_astras_pressed)
-	btn_col.add_child(astras_btn)
+## Bottom right: what the chosen line does, and how hard the rival fights.
+func _build_caption() -> void:
+	var box := VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	box.offset_right = -56
+	box.offset_bottom = -36
+	box.add_theme_constant_override("separation", 2)
+	add_child(box)
+	_caption_title = Label.new()
+	_caption_title.add_theme_font_size_override("font_size", 24)
+	_caption_title.add_theme_color_override("font_color", GOLD_BRIGHT)
+	_caption = Label.new()
+	_caption.add_theme_font_size_override("font_size", 19)
+	_caption.add_theme_color_override("font_color", IVORY)
+	for l: Label in [_caption_title, _caption]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+		l.add_theme_constant_override("shadow_offset_y", 2)
+		box.add_child(l)
+	_level_btn = _make_epic_button("", false)
+	_level_btn.custom_minimum_size = Vector2(230, 46)
+	_level_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_level_btn.pressed.connect(func() -> void:
+		_play_sfx("ui_click")
+		var gs := get_node("/root/GameState")
+		gs.difficulty = (gs.difficulty + 1) % 3
+		_show_level()
+	)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 8
+	box.add_child(gap)
+	box.add_child(_level_btn)
+	_show_level()
 
-	var mp_btn := _make_epic_button("FRIENDLY BATTLE (MULTIPLAYER)", false)
-	mp_btn.pressed.connect(_on_multiplayer_pressed)
-	btn_col.add_child(mp_btn)
 
-	var settings_btn := _make_epic_button("AUDIO / API SETTINGS", false)
-	settings_btn.pressed.connect(_on_settings_pressed)
-	btn_col.add_child(settings_btn)
+func _show_level() -> void:
+	_level_btn.text = "DIFFICULTY:  " + LEVELS[get_node("/root/GameState").difficulty]
 
-	var quit_btn := _make_epic_button("QUIT", false, true)
-	quit_btn.pressed.connect(_on_quit_pressed)
-	btn_col.add_child(quit_btn)
 
-	# Footer matchup preview
-	var gs := get_node_or_null("/root/GameState")
-	var p_name := "Arjuna"
-	var o_name := "Karna"
-	if gs != null:
-		p_name = _get_char_name(gs, str(gs.get("selected_player_char")), "Arjuna")
-		o_name = _get_char_name(gs, str(gs.get("selected_opponent_char")), "Karna")
-	var footer := Label.new()
-	footer.text = "Selected Duel:  %s  vs  %s   •   Controls: WASD + Mouse + 1–5 Astras + R Reload" % [p_name, o_name]
-	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	footer.add_theme_font_size_override("font_size", 13)
-	footer.add_theme_color_override("font_color", Color(IVORY_MUTED.r, IVORY_MUTED.g, IVORY_MUTED.b, 0.85))
-	center_vbox.add_child(footer)
+## Rise from black while the lines arrive one after another.
+func _open() -> void:
+	_items[0].set_block_signals(true)  # chosen quietly: no sound, and the wide shot stays
+	_items[0].grab_focus()
+	_items[0].set_block_signals(false)
+	_caption_title.text = "ARCHERY DUEL"
+	var gs := get_node("/root/GameState")
+	_caption.text = "%s  vs  %s" % [_get_char_name(gs, gs.selected_player_char, "Arjuna"), _get_char_name(gs, gs.selected_opponent_char, "Karna")]
+	create_tween().tween_property(_curtain, "color:a", 0.0, 1.1).set_delay(0.1)
+	for i in _items.size():
+		_items[i].modulate.a = 0.0
+		create_tween().tween_property(_items[i], "modulate:a", 1.0, 0.45).set_delay(0.35 + i * 0.07)
+
+
+func _go(scene: String, wait := 0.3) -> void:
+	if _leaving:
+		return
+	_leaving = true
+	var tw := create_tween()
+	tw.tween_property(_curtain, "color:a", 1.0, wait)
+	tw.tween_callback(func() -> void: get_tree().change_scene_to_file(scene))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		if _settings_overlay.visible:
+			_settings_overlay.visible = false
+			_items[0].grab_focus()
+		elif has_node("MaceSelect"):
+			get_node("MaceSelect").queue_free()
 
 
 func _build_settings_modal() -> void:
@@ -299,7 +225,7 @@ func _build_settings_modal() -> void:
 	modal.add_child(vb)
 
 	var header := Label.new()
-	header.text = "AUDIO & API SETTINGS"
+	header.text = "SETTINGS"
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	header.add_theme_font_size_override("font_size", 24)
 	header.add_theme_color_override("font_color", GOLD_BRIGHT)
@@ -329,6 +255,10 @@ func _build_settings_modal() -> void:
 	_volume_slider.value = 0.85
 	_volume_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_volume_slider.value_changed.connect(_on_volume_changed)
+	_volume_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_volume_slider.add_theme_stylebox_override("slider", _make_panel_style(Color(0.16, 0.13, 0.12), GOLD_DIM, 1, 4, 0, 3))
+	_volume_slider.add_theme_stylebox_override("grabber_area", _make_panel_style(GOLD, GOLD, 0, 4, 0, 3))
+	_volume_slider.add_theme_stylebox_override("grabber_area_highlight", _make_panel_style(GOLD_BRIGHT, GOLD_BRIGHT, 0, 4, 0, 3))
 	vol_row.add_child(_volume_slider)
 	_volume_label = Label.new()
 	_volume_label.text = "85%"
@@ -427,22 +357,32 @@ func _on_play_solo_pressed() -> void:
 	var gs := get_node_or_null("/root/GameState")
 	if gs != null:
 		gs.set("game_mode", "solo_ai")
-	get_tree().change_scene_to_file("res://scenes/arena.tscn")
+	if _stage.archer and _stage.archer.pose.nocked:
+		_play_sfx("bow_release")
+	_stage.loose_arrow()
+	_go("res://scenes/arena.tscn", 0.5)
+
+
+func _on_mace_pressed() -> void:
+	if has_node("MaceSelect"):
+		return
+	_play_sfx("ui_select")
+	add_child(MaceSelect.new())
 
 
 func _on_characters_pressed() -> void:
 	_play_sfx("ui_click")
-	get_tree().change_scene_to_file("res://scenes/char_select.tscn")
+	_go("res://scenes/char_select.tscn")
 
 
 func _on_astras_pressed() -> void:
 	_play_sfx("ui_click")
-	get_tree().change_scene_to_file("res://scenes/astra_select.tscn")
+	_go("res://scenes/astra_select.tscn")
 
 
 func _on_multiplayer_pressed() -> void:
 	_play_sfx("ui_click")
-	get_tree().change_scene_to_file("res://scenes/multiplayer_lobby.tscn")
+	_go("res://scenes/multiplayer_lobby.tscn")
 
 
 func _on_settings_pressed() -> void:
@@ -574,19 +514,6 @@ func _style_line_edit(le: LineEdit) -> void:
 	le.add_theme_stylebox_override("focus", _make_panel_style(Color(0.06, 0.07, 0.13, 1.0), GOLD_BRIGHT, 2, 5, 10, 6))
 	le.add_theme_color_override("font_color", IVORY)
 	le.add_theme_color_override("font_placeholder_color", Color(0.62, 0.58, 0.48, 0.7))
-
-
-func _load_texture_safe(path: String) -> Texture2D:
-	if ResourceLoader.exists(path):
-		var res := load(path)
-		if res is Texture2D:
-			return res
-	var abs_path := ProjectSettings.globalize_path(path)
-	if FileAccess.file_exists(abs_path):
-		var img := Image.load_from_file(abs_path)
-		if img != null and not img.is_empty():
-			return ImageTexture.create_from_image(img)
-	return null
 
 
 func _get_char_name(gs: Node, char_id: String, fallback: String) -> String:
