@@ -15,6 +15,7 @@ var tree: AnimationTree = null
 var pose: HeroPoseModifier = null
 var materials: Dictionary = {}
 var arrow: Node3D = null
+var bow: HeroBow = null
 
 var _move := Vector2.ZERO
 var _aim := 0.0
@@ -55,14 +56,27 @@ func setup(hero: String) -> bool:
 	pose = HeroPoseModifier.new()
 	skeleton.add_child(pose)
 	pose.setup(skeleton)
-	if ResourceLoader.exists("res://assets/models/arrow.glb"):
-		arrow = (load("res://assets/models/arrow.glb") as PackedScene).instantiate()
+	bow = HeroBow.new()
+	skeleton.add_child(bow)
+	if bow.setup(hero):
+		pose.bow = bow
+	else:
+		push_warning("HeroRig: no bow model for " + hero)
+	arrow = arrow_model(hero)
+	if arrow:
 		arrow.visible = false
 		arrow.top_level = true
 		add_child(arrow)
-		ArrowLook.apply(arrow)
 		pose.arrow = arrow
 	return true
+
+
+## A hero's own arrow: tip along -Z, nock at z = +0.54.
+static func arrow_model(hero: String) -> Node3D:
+	var path := "res://assets/models/arrow_%s.glb" % hero
+	if not ResourceLoader.exists(path):
+		path = "res://assets/models/arrow_arjuna.glb"
+	return (load(path) as PackedScene).instantiate() if ResourceLoader.exists(path) else null
 
 
 func _anim(anim_name: String) -> AnimationNodeAnimation:
@@ -223,8 +237,8 @@ func update_state(delta: float, local_velocity: Vector3, grounded: bool, drawing
 	pose.look_dir = look_world
 	pose.look_weight = move_toward(pose.look_weight, 0.85 if _state == "alive" else 0.0, delta * 4.0)
 	_flash = maxf(0.0, _flash - delta * 6.0)
-	if materials.has("skin"):
-		(materials["skin"] as ShaderMaterial).set_shader_parameter("flash_color", Color(1.0, 0.32, 0.18, _flash * 0.5))
+	for k in HeroMaterials.FLASHING:
+		(materials[k] as StandardMaterial3D).emission_energy_multiplier = _flash * 0.6
 
 
 ## World position of the astra-charging hand / the bow grip, for effects.

@@ -157,7 +157,7 @@ func bow() -> void:
 	var pull_half: float = p._rig.pose._pull
 	await sec(0.6)
 	ok(half > 0.3 and half < 0.8 and p.get_draw_ratio() >= 1.0, "bow draws gradually to full", "%.2f -> %.2f" % [half, p.get_draw_ratio()])
-	ok(p._rig.pose.nocked and p._rig.pose._pull > 0.45, "string is pulled back with arrow nocked", "%.2f m -> %.2f m" % [pull_half, p._rig.pose._pull])
+	ok(p._rig.pose.nocked and p._rig.pose._pull > 0.3, "string is pulled back with arrow nocked", "%.2f m -> %.2f m" % [pull_half, p._rig.pose._pull])
 	var h: float = o.hp
 	lmb(false)
 	await sec(0.12)

@@ -1,7 +1,7 @@
 class_name MahayudhaProjectile
 extends Area3D
 ## 3D arrow / Astra projectile with optional homing, glowing ribbon trail,
-## AoE splash resolution, and procedural mesh fallback if arrow.glb is absent.
+## AoE splash resolution, and procedural mesh fallback if the hero's arrow model is absent.
 
 signal hit_target(target: Node, damage: float, astra_id: String, hit_pos: Vector3)
 signal expired(pos: Vector3, astra_id: String)
@@ -27,6 +27,7 @@ var _resolved: bool = false
 var velocity: Vector3 = Vector3.ZERO
 var hit_radius: float = 0.72
 var visual: String = "arrow"
+var hero: String = "arjuna"  # whose arrow model to fly
 var _hit_point: Vector3 = Vector3.ZERO
 var _evaded: Array[Node] = []
 var _trail_mesh: MeshInstance3D = null
@@ -45,6 +46,7 @@ func setup(params: Dictionary) -> void:
 	velocity = direction * speed
 	hit_radius = 0.72 if astra_id.is_empty() else 1.0
 	visual = str(params.get("visual", "arrow"))
+	hero = str(params.get("hero", hero))
 
 	if not astra_id.is_empty():
 		# setup() runs before the node enters the tree, so go through the main loop.
@@ -70,26 +72,19 @@ func _ready() -> void:
 
 
 func _build_visuals() -> void:
-	var model_path := "res://assets/models/arrow.glb"
-	var added_model := false
-	if ResourceLoader.exists(model_path):
-		var packed := load(model_path) as PackedScene
-		if packed:
-			var inst := packed.instantiate()
-			inst.name = "ArrowModel"
-			if visual == "boulder":
-				inst.free()
-				inst = (load("res://assets/models/battle_rock.glb") as PackedScene).instantiate()
-				inst.name = "Boulder"
-				inst.scale = Vector3.ONE * 0.62
-				add_child(inst)
-				return
-			# arrow.glb is exported with its tip pointing -Z
-			if not astra_id.is_empty():
-				inst.scale = Vector3(1.35, 1.35, 1.35)
-			add_child(inst)
-			ArrowLook.apply(inst)
-			added_model = true
+	if visual == "boulder":
+		var rock := (load("res://assets/models/battle_rock.glb") as PackedScene).instantiate()
+		rock.name = "Boulder"
+		rock.scale = Vector3.ONE * 0.62
+		add_child(rock)
+		return
+	var inst := HeroRig.arrow_model(hero)  # tip points -Z
+	var added_model := inst != null
+	if inst:
+		inst.name = "ArrowModel"
+		if not astra_id.is_empty():
+			inst.scale = Vector3.ONE * 1.35
+		add_child(inst)
 
 	if not added_model:
 		var root_vis := Node3D.new()

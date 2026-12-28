@@ -122,6 +122,7 @@ var _hit_flinch_timer: float = 0.0
 var _hit_flinch_dir: Vector3 = Vector3.BACK
 var _astra_pose_timer: float = 0.0
 var _land_squash_timer: float = 0.0
+var _air_time: float = 0.0
 var _was_on_floor: bool = true
 var _defeat_progress: float = 0.0
 var _dodge_roll_progress: float = 0.0
@@ -401,7 +402,7 @@ func _physics_process(delta: float) -> void:
 		_face_opponent(delta)
 		velocity.x = move_toward(velocity.x, 0.0, 18.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 18.0 * delta)
-		if not is_on_floor():
+		if not is_grounded():
 			velocity.y -= GRAVITY * delta
 		move_and_slide()
 		_update_procedural_animation(delta)
@@ -411,7 +412,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = knockback_vel.x
 		velocity.z = knockback_vel.z
 		knockback_vel = knockback_vel.move_toward(Vector3.ZERO, 16.0 * delta)
-		if not is_on_floor():
+		if not is_grounded():
 			velocity.y -= GRAVITY * delta
 		move_and_slide()
 		_clamp_to_arena()
@@ -539,12 +540,12 @@ func _process_player_input(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, target_vz, 32.0 * delta)
 		knockback_vel = knockback_vel.move_toward(Vector3.ZERO, 16.0 * delta)
 
-	if not is_on_floor():
+	if not is_grounded():
 		velocity.y -= GRAVITY * delta
-	elif Input.is_action_just_pressed("jump"):
-		velocity.y = JUMP_SPEED
-		if _rig:
-			_rig.fire("jump")
+	else:
+		velocity.y = 0.0
+		if Input.is_action_just_pressed("jump"):
+			trigger_jump()
 
 	move_and_slide()
 	_face_opponent(delta)
@@ -626,7 +627,7 @@ func _process_ai(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, move_dir.z * eff_speed + knockback_vel.z, 22.0 * delta)
 		knockback_vel = knockback_vel.move_toward(Vector3.ZERO, 16.0 * delta)
 
-	if not is_on_floor():
+	if not is_grounded():
 		velocity.y -= GRAVITY * delta
 	move_and_slide()
 	_face_opponent(delta)
@@ -832,8 +833,14 @@ func clear_aim_point() -> void:
 	has_custom_aim = false
 
 
+## The plain is flat at y = 0 and _clamp_to_arena holds heroes on it, so the
+## physics floor flag flickers; standing on that plane counts as grounded.
+func is_grounded() -> bool:
+	return velocity.y <= 0.01 and (is_on_floor() or global_position.y <= 0.02)
+
+
 func trigger_jump() -> void:
-	if not _can_act() or not is_on_floor():
+	if not _can_act() or not is_grounded():
 		return
 	velocity.y = JUMP_SPEED
 	if _rig:
@@ -995,6 +1002,7 @@ func _spawn_projectile(origin: Vector3, dir: Vector3, power: float, astra_id: St
 		"is_crit": crit_roll,
 		"gravity": ARROW_GRAVITY if astra_id.is_empty() else 0.0,
 		"visual": visual,
+		"hero": character_id,
 		"vfx_spawner": vfx_spawner,
 		"color": char_data.get("accent_color", Color(0.98, 0.82, 0.34)),
 	})
@@ -1165,8 +1173,9 @@ func _update_procedural_animation(delta: float) -> void:
 		return
 
 	# Track landing event for squash-and-recover
-	var on_floor_now: bool = is_on_floor()
-	if on_floor_now and not _was_on_floor:
+	var on_floor_now: bool = is_grounded()
+	_air_time = 0.0 if on_floor_now and _was_on_floor else _air_time + delta
+	if on_floor_now and not _was_on_floor and _air_time > 0.12:
 		_land_squash_timer = 0.22
 		if _rig and not is_dead:
 			_rig.fire("land")

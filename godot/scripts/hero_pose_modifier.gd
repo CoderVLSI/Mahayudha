@@ -2,10 +2,12 @@ class_name HeroPoseModifier
 extends SkeletonModifier3D
 ## Runtime layer on top of the authored clips: aims the torso at the target,
 ## keeps the gaze on the opponent, bends the bow with the drawn string, places
-## the nocked arrow, and simulates cape / sash / dhoti cloth chains.
+## the nocked arrow, and simulates the hanging sash cloth.
 
 const SPINE := ["spine1", "spine2", "spine3"]
-const CHAINS := [["cape0", 4], ["cape1", 4], ["cape2", 4], ["kacha", 3], ["sash", 3]]
+const CHAINS := [["kacha", 3], ["sash", 3]]  # rear and front sash
+const STIFF := 0.070
+const THIGH_RADIUS := 0.125
 
 var aim_weight := 0.0
 var look_weight := 0.0
@@ -14,12 +16,12 @@ var look_dir := Vector3.FORWARD
 var nocked := false
 var arrow_in_hand := false
 var arrow: Node3D = null
+var bow: HeroBow = null
 var wind := Vector3(0.9, 0.0, 0.5)
 
 var _sk: Skeleton3D
 var _b := {}
 var _chains: Array = []
-var _string_rest := Vector3.ZERO
 var _pull := 0.0
 var _twang := 99.0
 var _twang_amp := 0.0
@@ -31,7 +33,6 @@ func setup(sk: Skeleton3D) -> void:
 	_sk = sk
 	for i in sk.get_bone_count():
 		_b[sk.get_bone_name(i)] = i
-	_string_rest = sk.get_bone_rest(_b["string"]).origin
 	for c in CHAINS:
 		var ids: Array[int] = []
 		for i in c[1]:
@@ -43,7 +44,7 @@ func setup(sk: Skeleton3D) -> void:
 		for i in ids.size() - 1:
 			lens.append(sk.get_bone_rest(ids[i + 1]).origin.length())
 		lens.append(lens[-1])
-		_chains.append({"ids": ids, "len": lens, "cape": (c[0] as String).begins_with("cape"), "p": PackedVector3Array(), "v": PackedVector3Array(), "phase": float(_chains.size()) * 1.3})
+		_chains.append({"ids": ids, "len": lens, "p": PackedVector3Array(), "v": PackedVector3Array(), "phase": float(_chains.size()) * 1.3})
 
 
 ## Called on release: the string snaps back and rings.
@@ -98,49 +99,45 @@ func _solve_aim(to_local: Basis) -> void:
 
 
 func _solve_bow(dt: float) -> void:
-	var bow := _sk.get_bone_global_pose(_b["bow"])
+	if bow == null:
+		return
+	var grip := _sk.get_bone_global_pose(_b["bow"]).orthonormalized()
 	var hook := (_sk.get_bone_global_pose(_b["finger2_2.R"]).origin + _sk.get_bone_global_pose(_b["finger3_2.R"]).origin) * 0.5
-	var rest := bow * _string_rest
-	var target := rest
+	var rest := bow.rest_point()
+	var p := rest  # string centre in bow space
 	if nocked:
-		target = hook
-		_pull = clampf((hook - rest).length(), 0.0, 0.75)
+		# The string leaves its rest position only once the fingers have pulled past it.
+		var h := grip.affine_inverse() * hook
+		p = rest.lerp(h, smoothstep(-0.03, 0.08, rest.z - h.z))
+		p.z = minf(p.z, rest.z)
+		_pull = clampf(rest.z - p.z, 0.0, 0.6)
 		_twang = 99.0
 	else:
 		_twang += dt
 		_pull = 0.0
 		if _twang < 0.45:
-			var ring := cos(_twang * 95.0) * exp(-_twang * 13.0) * _twang_amp * 0.16
-			target = rest + bow.basis.z * ring
-			_pull = maxf(0.0, -ring)
-	var bend := _pull * 0.30
-	var nrm := bow.basis.x.normalized()
-	_rotate_global(_b["limb_u"], Quaternion(nrm, -bend))
-	_rotate_global(_b["limb_d"], Quaternion(nrm, bend))
-	var s := _sk.get_bone_global_pose(_b["string"])
-	s.origin = target
-	_sk.set_bone_global_pose(_b["string"], s)
+			p.z -= cos(_twang * 95.0) * exp(-_twang * 13.0) * _twang_amp * 0.16
+	bow.transform = grip
+	bow.pose_string(p)
 	if arrow:
 		arrow.visible = nocked or arrow_in_hand
 		if arrow.visible:
-			var grip := bow.origin + bow.basis.z * 0.02 + bow.basis.y.normalized() * 0.03
-			var dir := (grip - target).normalized() if nocked else (_sk.get_bone_global_pose(_b["hand.R"]).basis.y).normalized().lerp(bow.basis.z.normalized(), 0.5).normalized()
-			var from := target if nocked else hook
+			var rest_on := grip * Vector3(0.0, 0.03, 0.02)
+			var from := grip * p if nocked else hook
+			var dir := (rest_on - from).normalized() if nocked else (_sk.get_bone_global_pose(_b["hand.R"]).basis.y).normalized().lerp(grip.basis.z, 0.5).normalized()
 			var w := _sk.global_transform
 			var d := (w.basis * dir).normalized()
 			var up := Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT
 			arrow.global_transform = Transform3D(Basis.looking_at(d, up), w * from + d * ARROW_NOCK)
 
 
-const ARROW_NOCK := 0.54  # arrow.glb origin sits this far ahead of its nock
+const ARROW_NOCK := 0.54  # arrow model origin sits this far ahead of its nock
 
 
 func _solve_cloth(dt: float) -> void:
 	var w := _sk.global_transform
 	var inv := w.affine_inverse()
-	var hips := w * _sk.get_bone_global_pose(_b["hips"]).origin
 	var knees := [w * _sk.get_bone_global_pose(_b["shin.L"]).origin, w * _sk.get_bone_global_pose(_b["shin.R"]).origin]
-	var feet := [w * _sk.get_bone_global_pose(_b["foot.L"]).origin, w * _sk.get_bone_global_pose(_b["foot.R"]).origin]
 	var thighs := [w * _sk.get_bone_global_pose(_b["thigh.L"]).origin, w * _sk.get_bone_global_pose(_b["thigh.R"]).origin]
 	var floor_y := w.origin.y + 0.05
 	for c in _chains:
@@ -157,7 +154,6 @@ func _solve_cloth(dt: float) -> void:
 		if p.is_empty() or p[0].distance_to(tgt[0]) > 2.5:
 			p = tgt.duplicate()
 			v = tgt.duplicate()
-		var stiff: float = 0.030 if c["cape"] else 0.070
 		var gust: float = 0.55 + 0.45 * sin(_time * 1.7 + float(c["phase"])) + 0.3 * sin(_time * 4.3 + float(c["phase"]) * 2.0)
 		p[0] = tgt[0]
 		v[0] = tgt[0]
@@ -165,23 +161,17 @@ func _solve_cloth(dt: float) -> void:
 			var cur := p[i]
 			var vel := (cur - v[i]) * 0.94
 			var f := float(i) / float(n)
-			var acc := Vector3.DOWN * 9.0 + wind * gust * (2.6 if c["cape"] else 1.0) * f
+			var acc := Vector3.DOWN * 9.0 + wind * gust * f
 			var nx := cur + vel.limit_length(0.35) + acc * dt * dt
-			nx = nx.lerp(tgt[i], stiff * (1.3 - f))
+			nx = nx.lerp(tgt[i], STIFF * (1.3 - f))
 			v[i] = cur
 			p[i] = nx
 		for it in 3:
 			for i in range(1, n + 1):
 				var seg: float = c["len"][i - 1]
 				p[i] = p[i - 1] + (p[i] - p[i - 1]).normalized() * seg
-				if c["cape"]:
-					for k in 2:
-						p[i] = _push_out(p[i], thighs[k], knees[k], 0.17)
-						p[i] = _push_out(p[i], knees[k], feet[k], 0.15)
-					p[i] = _push_out(p[i], hips, hips + Vector3.UP * 0.35, 0.23)
-				else:
-					for k in 2:
-						p[i] = _push_out(p[i], thighs[k], knees[k], 0.115)
+				for k in 2:
+					p[i] = _push_out(p[i], thighs[k], knees[k], THIGH_RADIUS)
 				p[i].y = maxf(p[i].y, floor_y)
 		c["p"] = p
 		c["v"] = v
