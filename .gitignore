@@ -28,3 +28,6 @@ net_config.cfg
 Thumbs.db
 *.swp
 *~
+
+# Downloaded CC0 base-body data for the hero builder
+tools/characters/.base/

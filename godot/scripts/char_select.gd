@@ -1,6 +1,6 @@
 extends Control
 
-# Mahayudha — Character Select (5 Mahabharata Archers)
+# Mahayudha — Character Select (6 Mahabharata Archers)
 # Select YOUR ARCHER and OPPONENT with portrait cards, bow names, lore lines,
 # and stat bars (Power, Speed, Defense, Astra Mastery), plus classic epic presets.
 
@@ -15,7 +15,7 @@ const CRIMSON := Color(0.86, 0.24, 0.22, 1.0)
 const SAPPHIRE := Color(0.24, 0.58, 0.96, 1.0)
 const AMBER := Color(0.94, 0.62, 0.16, 1.0)
 
-const HERO_ORDER := ["arjuna", "karna", "bhishmacharya", "dronacharya", "kripacharya"]
+const HERO_ORDER := ["arjuna", "karna", "bhishmacharya", "dronacharya", "kripacharya", "ashwatthama"]
 
 const FALLBACK_HEROES := {
 	"arjuna": {
@@ -57,6 +57,14 @@ const FALLBACK_HEROES := {
 		"lore": "Agile immortal preceptor prized for rapid precision and fierce counters.",
 		"accent": Color(0.18, 0.78, 0.50),
 		"stats": {"power": 78, "speed": 96, "defense": 76, "mastery": 86},
+	},
+	"ashwatthama": {
+		"name": "Ashwatthama",
+		"title": "Son of Drona",
+		"bow": "Rudra Warbow",
+		"lore": "Drona's deathless son, born with a gem upon his brow and Rudra's wrath in his arrows.",
+		"accent": Color(1.0, 0.38, 0.18),
+		"stats": {"power": 92, "speed": 87, "defense": 66, "mastery": 94},
 	},
 }
 
@@ -174,7 +182,8 @@ func _build_ui() -> void:
 	var presets := [
 		["Bhishma vs Arjuna", "bhishmacharya", "arjuna"],
 		["Drona vs Arjuna", "dronacharya", "arjuna"],
-		["Kripacharya vs Karna", "kripacharya", "karna"],
+		["Kripa vs Karna", "kripacharya", "karna"],
+		["Ashwatthama vs Arjuna", "ashwatthama", "arjuna"],
 	]
 	for p in presets:
 		var pb := _make_btn(str(p[0]), false)
@@ -191,7 +200,7 @@ func _build_ui() -> void:
 		)
 		mode_bar.add_child(pb)
 
-	# 5 Hero Roster Cards
+	# 6 Hero Roster Cards
 	_cards_row = HBoxContainer.new()
 	_cards_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_cards_row.add_theme_constant_override("separation", 14)
@@ -275,6 +284,7 @@ func _build_hero_card(hero_id: String) -> PanelContainer:
 
 	var name_lbl := Label.new()
 	name_lbl.text = str(info["name"])
+	name_lbl.clip_text = true
 	name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_lbl.add_theme_font_size_override("font_size", 20)
 	name_lbl.add_theme_color_override("font_color", GOLD_BRIGHT)
@@ -283,6 +293,8 @@ func _build_hero_card(hero_id: String) -> PanelContainer:
 	var bow_lbl := Label.new()
 	bow_lbl.text = "%s  •  %s" % [str(info["title"]), str(info["bow"])]
 	bow_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bow_lbl.clip_text = true
+	bow_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	bow_lbl.add_theme_font_size_override("font_size", 11)
 	bow_lbl.add_theme_color_override("font_color", accent.lightened(0.25))
 	vb.add_child(bow_lbl)

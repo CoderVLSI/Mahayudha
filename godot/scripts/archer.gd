@@ -116,6 +116,8 @@ var _dodge_roll_local_axis: Vector3 = Vector3.RIGHT
 
 # Visual nodes
 var _model_root: Node3D = null
+var _rig: HeroRig = null
+var _remote_draw: float = 0.0
 var _bow_pivot: Node3D = null
 var _aura_light: OmniLight3D = null
 var _footstep_particles: CPUParticles3D = null
@@ -188,16 +190,14 @@ func _build_character_visual() -> void:
 	var primary: Color = char_data.get("primary_color", Color(0.18, 0.38, 0.80))
 	var accent: Color = char_data.get("accent_color", Color(0.95, 0.76, 0.24))
 
-	var model_path := "res://assets/models/%s.glb" % character_id
-	var loaded_glb := false
-	if ResourceLoader.exists(model_path):
-		var packed := load(model_path) as PackedScene
-		if packed:
-			var inst := packed.instantiate()
-			inst.name = "HeroGLB"
-			# blender-assets exports archers Y-up / -Z forward in Godot
-			_model_root.add_child(inst)
-			loaded_glb = true
+	var rig := HeroRig.new()
+	rig.name = "HeroRig"
+	_model_root.add_child(rig)
+	var loaded_glb := rig.setup(character_id)
+	if loaded_glb:
+		_rig = rig
+	else:
+		rig.queue_free()
 
 	if not loaded_glb:
 		# Stylized procedural Mahabharata warrior fallback
@@ -527,6 +527,8 @@ func _process_player_input(delta: float) -> void:
 		velocity.y -= GRAVITY * delta
 	elif Input.is_action_just_pressed("jump"):
 		velocity.y = JUMP_SPEED
+		if _rig:
+			_rig.fire("jump")
 
 	move_and_slide()
 	_face_opponent(delta)
@@ -700,6 +702,8 @@ func trigger_draw_release() -> void:
 
 	_spawn_projectile(origin, aim_dir, power, "")
 	_recoil_timer = 0.22
+	if _rig:
+		_rig.release()
 	_play_sfx("bow_release", randf_range(0.95, 1.08), -2.5)
 	fired_arrow.emit(origin, aim_dir, power, "")
 	_emit_stats()
@@ -721,6 +725,8 @@ func trigger_reload() -> void:
 		return
 	is_reloading = true
 	reload_timer = RELOAD_TIME
+	if _rig:
+		_rig.reload(RELOAD_TIME)
 	is_drawing = false
 	draw_time = 0.0
 	_play_sfx("ui_click", 0.9, -4.0)
@@ -735,6 +741,8 @@ func start_dodge(dir: Vector3) -> void:
 	dodge_cooldown = DODGE_COOLDOWN
 	_dodge_roll_progress = 0.0
 	var local_dir: Vector3 = global_transform.basis.inverse() * dodge_dir
+	if _rig:
+		_rig.dodge(local_dir)
 	_dodge_roll_local_axis = Vector3(local_dir.z, 0.0, -local_dir.x)
 	if _dodge_roll_local_axis.length_squared() < 0.01:
 		_dodge_roll_local_axis = Vector3.RIGHT
@@ -773,6 +781,8 @@ func trigger_jump() -> void:
 	if is_dead or not is_on_floor():
 		return
 	velocity.y = JUMP_SPEED
+	if _rig:
+		_rig.fire("jump")
 
 
 func trigger_dodge() -> void:
@@ -824,6 +834,8 @@ func _execute_astra_cast(astra_id: String, origin: Vector3, aim_dir: Vector3, ta
 	var volley_count: int = int(ad.get("volley_count", 1))
 	var sfx_id: String = str(ad.get("sfx_id", "astra_agneyastra"))
 	_astra_pose_timer = 0.65
+	if _rig:
+		_rig.fire("cast")
 	_recoil_timer = 0.25
 	_play_sfx(sfx_id, randf_range(0.96, 1.04), -1.0)
 	var audio := get_node_or_null("/root/AudioManager")
@@ -844,6 +856,8 @@ func _execute_astra_cast(astra_id: String, origin: Vector3, aim_dir: Vector3, ta
 
 func spawn_remote_shot(origin: Vector3, dir: Vector3, power: float, astra_id: String) -> void:
 	if astra_id.is_empty():
+		if _rig:
+			_rig.release()
 		_spawn_projectile(origin, dir, power, "")
 		_play_sfx("bow_release", randf_range(0.95, 1.05), -4.0)
 	else:
@@ -902,6 +916,8 @@ func apply_hit(raw_damage: float, astra_id: String, astra_data: Dictionary, _hit
 	last_hit_was_crit = _is_crit
 	var local_hit: Vector3 = global_transform.basis.inverse() * hit_dir
 	_hit_flinch_dir = local_hit.normalized() if local_hit.length_squared() > 0.01 else Vector3.BACK
+	if _rig:
+		_rig.hit(_hit_flinch_dir)
 
 	# Apply status effects
 	var b_dur: float = float(astra_data.get("burn_duration", 0.0))
@@ -957,6 +973,8 @@ func apply_remote_state(state: Dictionary) -> void:
 		hp = clamp(float(state["hp"]), 0.0, max_hp)
 	if state.has("energy"):
 		energy = clamp(float(state["energy"]), 0.0, max_energy)
+	if state.has("draw_ratio"):
+		_remote_draw = clampf(float(state["draw_ratio"]), 0.0, 1.0)
 	if state.has("quiver"):
 		quiver = int(state["quiver"])
 	_emit_stats()
@@ -1007,6 +1025,8 @@ func _update_procedural_animation(delta: float) -> void:
 	var on_floor_now: bool = is_on_floor()
 	if on_floor_now and not _was_on_floor:
 		_land_squash_timer = 0.22
+		if _rig and not is_dead:
+			_rig.fire("land")
 	_was_on_floor = on_floor_now
 
 	# Decay one-shot pose timers
@@ -1019,6 +1039,11 @@ func _update_procedural_animation(delta: float) -> void:
 	if _land_squash_timer > 0.0:
 		_land_squash_timer = max(0.0, _land_squash_timer - delta)
 
+	if _rig:
+		_update_rig(delta, on_floor_now)
+		return
+
+	# --- Fallback motion for the primitive-mesh warrior (no hero model available) ---
 	# Defeat collapse animation
 	if is_dead:
 		_defeat_progress = min(1.0, _defeat_progress + delta * 1.9)
@@ -1119,6 +1144,33 @@ func _update_procedural_animation(delta: float) -> void:
 	_model_root.position = _model_root.position.lerp(target_pos, blend)
 	_model_root.rotation = _model_root.rotation.lerp(target_rot, blend)
 	_model_root.scale = _model_root.scale.lerp(target_scale, blend)
+
+
+## Feeds gameplay state into the skinned hero's animation controller.
+func _update_rig(delta: float, grounded: bool) -> void:
+	var flat := Vector3(velocity.x, 0.0, velocity.z)
+	var local_vel: Vector3 = global_transform.basis.inverse() * flat
+	var foe_down: bool = is_instance_valid(opponent_node) and bool(opponent_node.get("is_dead"))
+	if is_dead:
+		_rig.set_state("death")
+	elif foe_down:
+		_rig.set_state("victory")
+	elif stun_timer > 0.0:
+		_rig.set_state("stun")
+	else:
+		_rig.set_state("alive")
+	var drawing: bool = is_drawing
+	var ratio: float = get_draw_ratio()
+	if is_remote:
+		ratio = _remote_draw
+		drawing = ratio > 0.02
+	var muzzle: Vector3 = _get_muzzle_position()
+	var look: Vector3 = -global_transform.basis.z
+	if is_instance_valid(opponent_node):
+		look = (opponent_node.global_position + Vector3(0, 1.55, 0)) - (global_position + Vector3(0, 1.65, 0))
+	_rig.update_state(delta, local_vel, grounded or is_remote, drawing and not is_dead, ratio, _get_aim_direction(muzzle), look)
+	if _footstep_particles:
+		_footstep_particles.emitting = not is_dead and grounded and (is_dodging or flat.length() > move_speed * 0.35)
 
 
 func _get_astra_data(astra_id: String) -> Dictionary:

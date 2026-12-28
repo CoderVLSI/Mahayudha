@@ -12,6 +12,7 @@ const CHARACTER_ORDER: Array[String] = [
 	"bhishmacharya",
 	"dronacharya",
 	"kripacharya",
+	"ashwatthama",
 ]
 
 const ASTRA_ORDER: Array[String] = [
@@ -179,6 +180,36 @@ const CHARACTERS: Dictionary = {
 		"accent_color": Color(0.92, 0.76, 0.28),
 		"portrait_path": "res://assets/icons/portrait_kripacharya.png",
 		"model_path": "res://assets/models/kripacharya.glb",
+	},
+	"ashwatthama": {
+		"id": "ashwatthama",
+		"name": "Ashwatthama",
+		"title": "Son of Drona",
+		"faction": "Kaurava",
+		"bow_name": "Rudra Warbow",
+		"lore": "Drona's deathless son, born with a gem upon his brow and the wrath of Rudra in his arrows.",
+		"level": 5,
+		"max_hp": 930.0,
+		"max_energy": 110.0,
+		"energy_regen": 9.4,
+		"move_speed": 8.6,
+		"damage": 84.0,
+		"draw_speed": 1.20,
+		"crit_chance": 0.25,
+		"crit_mult": 1.70,
+		"defense": 0.09,
+		"cooldown_mult": 0.88,
+		"accuracy": 0.94,
+		"stats": {
+			"power": 92,
+			"speed": 87,
+			"defense": 66,
+			"astra_mastery": 94,
+		},
+		"primary_color": Color(0.42, 0.10, 0.07),
+		"accent_color": Color(1.0, 0.38, 0.18),
+		"portrait_path": "res://assets/icons/portrait_ashwatthama.png",
+		"model_path": "res://assets/models/ashwatthama.glb",
 	},
 }
 

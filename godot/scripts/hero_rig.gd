@@ -1,0 +1,233 @@
+class_name HeroRig
+extends Node3D
+## Skinned hero: loads the rigged GLB, assigns materials, and drives a layered
+## AnimationTree (locomotion -> aim layer -> action one-shots -> life states).
+## Archer code only feeds it state; it never affects gameplay.
+
+const RUN_SPEED := 8.0
+const WALK_SPEED := 2.0
+const LOOPS := ["idle", "aim_hold", "air", "stun", "walk_f", "walk_b", "walk_l", "walk_r", "run_f", "run_b", "run_l", "run_r"]
+const UPPER := ["spine1", "spine2", "spine3", "neck", "head", "clavicle", "upperarm", "forearm", "hand", "finger"]
+
+var skeleton: Skeleton3D = null
+var player: AnimationPlayer = null
+var tree: AnimationTree = null
+var pose: HeroPoseModifier = null
+var materials: Dictionary = {}
+var arrow: Node3D = null
+
+var _move := Vector2.ZERO
+var _aim := 0.0
+var _air := 0.0
+var _draw := 0.0
+var _state := "alive"
+var _reload_left := 0.0
+var _reload_total := 1.25
+var _flash := 0.0
+
+
+## Returns false when the hero model is missing so callers can fall back.
+func setup(hero: String) -> bool:
+	var path := "res://assets/models/%s.glb" % hero
+	if not ResourceLoader.exists(path):
+		return false
+	var packed := load(path) as PackedScene
+	if packed == null:
+		return false
+	var inst := packed.instantiate()
+	for n in inst.find_children("*", "Skeleton3D", true, false):
+		skeleton = n
+	for n in inst.find_children("*", "AnimationPlayer", true, false):
+		player = n
+	if skeleton == null or player == null:
+		inst.free()
+		skeleton = null
+		player = null
+		return false
+	add_child(inst)
+	materials = HeroMaterials.apply(inst, hero)
+	for n in inst.find_children("*", "MeshInstance3D", true, false):
+		(n as MeshInstance3D).extra_cull_margin = 1.5
+	for a in LOOPS:
+		if player.has_animation(a):
+			player.get_animation(a).loop_mode = Animation.LOOP_LINEAR
+	_build_tree(inst)
+	pose = HeroPoseModifier.new()
+	skeleton.add_child(pose)
+	pose.setup(skeleton)
+	if ResourceLoader.exists("res://assets/models/arrow.glb"):
+		arrow = (load("res://assets/models/arrow.glb") as PackedScene).instantiate()
+		arrow.visible = false
+		arrow.top_level = true
+		add_child(arrow)
+		ArrowLook.apply(arrow)
+		pose.arrow = arrow
+	return true
+
+
+func _anim(anim_name: String) -> AnimationNodeAnimation:
+	var a := AnimationNodeAnimation.new()
+	a.animation = anim_name
+	return a
+
+
+func _filter(node: AnimationNode) -> void:
+	node.filter_enabled = true
+	var ref := player.get_animation("idle")
+	for t in ref.get_track_count():
+		var p := ref.track_get_path(t)
+		var bone := str(p.get_concatenated_subnames())
+		for u in UPPER:
+			if bone.begins_with(u):
+				node.set_filter_path(p, true)
+
+
+func _oneshot(fade_in: float, fade_out: float, upper: bool) -> AnimationNodeOneShot:
+	var o := AnimationNodeOneShot.new()
+	o.fadein_time = fade_in
+	o.fadeout_time = fade_out
+	if upper:
+		_filter(o)
+	return o
+
+
+func _build_tree(inst: Node) -> void:
+	var bt := AnimationNodeBlendTree.new()
+	var loco := AnimationNodeBlendSpace2D.new()
+	loco.sync = true
+	loco.min_space = Vector2(-1.2, -1.2)
+	loco.max_space = Vector2(1.2, 1.2)
+	loco.add_blend_point(_anim("idle"), Vector2.ZERO)
+	var w := WALK_SPEED / RUN_SPEED
+	for d in [["f", Vector2(0, 1)], ["b", Vector2(0, -1)], ["l", Vector2(-1, 0)], ["r", Vector2(1, 0)]]:
+		loco.add_blend_point(_anim("walk_" + d[0]), d[1] * w)
+		loco.add_blend_point(_anim("run_" + d[0]), d[1])
+	bt.add_node("loco", loco)
+	bt.add_node("loco_speed", AnimationNodeTimeScale.new())
+	bt.connect_node("loco_speed", 0, "loco")
+	bt.add_node("air_anim", _anim("air"))
+	bt.add_node("air", AnimationNodeBlend2.new())
+	bt.connect_node("air", 0, "loco_speed")
+	bt.connect_node("air", 1, "air_anim")
+	var last := "air"
+	# Aim layer: the draw clip is scrubbed by the actual draw ratio.
+	bt.add_node("draw_anim", _anim("draw"))
+	bt.add_node("draw_seek", AnimationNodeTimeSeek.new())
+	bt.connect_node("draw_seek", 0, "draw_anim")
+	var aim := AnimationNodeBlend2.new()
+	_filter(aim)
+	bt.add_node("aim", aim)
+	bt.connect_node("aim", 0, last)
+	bt.connect_node("aim", 1, "draw_seek")
+	last = "aim"
+	for spec in [["reload", 0.12, 0.18, true], ["release", 0.02, 0.22, true], ["hit_f", 0.04, 0.18, true], ["hit_b", 0.04, 0.18, true], ["land", 0.05, 0.16, false], ["jump", 0.06, 0.10, false], ["cast", 0.04, 0.25, false], ["dodge_f", 0.05, 0.12, false], ["dodge_b", 0.05, 0.12, false], ["dodge_l", 0.05, 0.12, false], ["dodge_r", 0.05, 0.12, false]]:
+		var n: String = spec[0]
+		bt.add_node(n + "_anim", _anim(n))
+		bt.add_node(n + "_speed", AnimationNodeTimeScale.new())
+		bt.connect_node(n + "_speed", 0, n + "_anim")
+		bt.add_node(n, _oneshot(spec[1], spec[2], spec[3]))
+		bt.connect_node(n, 0, last)
+		bt.connect_node(n, 1, n + "_speed")
+		last = n
+	var st := AnimationNodeTransition.new()
+	st.xfade_time = 0.18
+	st.input_count = 4
+	for i in 4:
+		st.set_input_name(i, ["alive", "stun", "death", "victory"][i])
+		st.set_input_reset(i, i > 0)
+	bt.add_node("state", st)
+	bt.connect_node("state", 0, last)
+	for i in 3:
+		var nm: String = ["stun", "death", "victory"][i]
+		bt.add_node(nm + "_anim", _anim(nm))
+		bt.connect_node("state", i + 1, nm + "_anim")
+	bt.connect_node("output", 0, "state")
+	tree = AnimationTree.new()
+	tree.tree_root = bt
+	inst.add_child(tree)
+	tree.anim_player = tree.get_path_to(player)
+	tree.active = true
+
+
+func fire(shot: String, speed := 1.0) -> void:
+	if tree == null or _state == "death":
+		return
+	tree.set("parameters/%s_speed/scale" % shot, speed)
+	tree.set("parameters/%s/request" % shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+func stop(shot: String) -> void:
+	if tree:
+		tree.set("parameters/%s/request" % shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+
+
+func set_state(s: String) -> void:
+	if tree == null or s == _state or _state == "death" and s != "alive":
+		return
+	_state = s
+	tree.set("parameters/state/transition_request", s)
+
+
+func reload(seconds: float) -> void:
+	_reload_left = seconds
+	_reload_total = seconds
+	fire("reload", 1.25 / maxf(seconds, 0.1))
+
+
+func release() -> void:
+	stop("reload")
+	_reload_left = 0.0
+	fire("release")
+	pose.loose()
+
+
+func dodge(local_dir: Vector3) -> void:
+	var n := "dodge_f"
+	if absf(local_dir.x) > absf(local_dir.z):
+		n = "dodge_r" if local_dir.x > 0.0 else "dodge_l"
+	elif local_dir.z > 0.0:
+		n = "dodge_b"
+	stop("reload")
+	_reload_left = 0.0
+	fire(n, 1.45)
+
+
+func hit(local_push: Vector3) -> void:
+	fire("hit_b" if local_push.z < -0.35 else "hit_f")
+	_flash = 1.0
+
+
+## local_velocity: metres/second in the hero's own space (x right, -z forward).
+func update_state(delta: float, local_velocity: Vector3, grounded: bool, drawing: bool, draw_ratio: float, aim_dir_world: Vector3, look_world: Vector3) -> void:
+	if tree == null:
+		return
+	var target := Vector2(local_velocity.x, -local_velocity.z) / RUN_SPEED
+	_move = _move.lerp(target, 1.0 - exp(-11.0 * delta))
+	var m := _move.limit_length(1.0)
+	tree.set("parameters/loco/blend_position", m)
+	var walk := WALK_SPEED / RUN_SPEED
+	var speed := _move.length()
+	tree.set("parameters/loco_speed/scale", clampf(speed / walk, 0.8, 1.0) if speed < walk else clampf(speed / maxf(m.length(), 0.01), 0.9, 1.35))
+	_air = move_toward(_air, 0.0 if grounded else 1.0, delta * 7.0)
+	tree.set("parameters/air/blend_amount", _air)
+	_aim = move_toward(_aim, 1.0 if drawing else 0.0, delta * (9.0 if drawing else 4.5))
+	_draw = lerpf(_draw, draw_ratio if drawing else 0.0, 1.0 - exp(-22.0 * delta))
+	tree.set("parameters/aim/blend_amount", smoothstep(0.0, 1.0, _aim))
+	tree.set("parameters/draw_seek/seek_request", clampf(_draw, 0.0, 0.985))
+	_reload_left = maxf(0.0, _reload_left - delta)
+	var rp := 1.0 - _reload_left / _reload_total if _reload_left > 0.0 else 0.0
+	pose.aim_weight = smoothstep(0.0, 1.0, _aim) if _state == "alive" else 0.0
+	pose.nocked = drawing and _aim > 0.55 and _state == "alive"
+	pose.arrow_in_hand = rp > 0.36
+	pose.aim_dir = aim_dir_world
+	pose.look_dir = look_world
+	pose.look_weight = move_toward(pose.look_weight, 0.85 if _state == "alive" else 0.0, delta * 4.0)
+	_flash = maxf(0.0, _flash - delta * 6.0)
+	if materials.has("skin"):
+		(materials["skin"] as ShaderMaterial).set_shader_parameter("flash_color", Color(1.0, 0.32, 0.18, _flash * 0.5))
+
+
+## World position of the astra-charging hand / the bow grip, for effects.
+func bone_position(bone: String) -> Vector3:
+	var i := skeleton.find_bone(bone) if skeleton else -1
+	return global_position + Vector3.UP * 1.4 if i < 0 else skeleton.global_transform * skeleton.get_bone_global_pose(i).origin
