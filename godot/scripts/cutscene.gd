@@ -11,6 +11,9 @@ extends "res://scripts/arena.gd"
 ##                                           those that begin with form_ show the Vishvarupa to Arjuna)
 ##   to:x          who the line, or the person in the picture, is turned to
 ##   talk:x  bless:x  raise:x  fold:x            what the hands of someone unarmed do; a speaker talks anyway
+##   place:wheel   Abhimanyu in the middle of Drona's wheel, the men of the other side round him (wheel_top, wheel_in, wheel_low)
+##   bed:x  pillow  lake  emerge:x  stuck:x  soul:x  camp  fires  fires_end      the great moments, see war_props.gd
+##   music:name    another tune from assets/audio/music
 ##   discus:x  discus_end:x                  the Sudarshana in the right hand
 ## Without one, the camera finds its own shots. A tap goes on, SKIP leaves, and a line waits for its
 ## voice if assets/audio/voices/<WarDays.voice_file()>.mp3 exists.
@@ -45,6 +48,9 @@ var _fill: OmniLight3D  # what a film crew holds up beside the lens
 var _discs := {}
 var _place := "field"
 var _palace: Palace
+var _wheel: Node3D
+var _sky_fires: Node3D
+var _bed_yaw := 0.0
 var _cosmos: Vishvarupa
 var _named := {}  # names of Krishna explained in this scene
 var _gloss: Label
@@ -222,6 +228,8 @@ func _seat(id: String) -> void:
 
 ## Is this person where the scene is now?
 func _here(id: String) -> bool:
+	if _place == "wheel":
+		return id == "abhimanyu" or _actors[id]["red"] and not WarDays.PALACE.has(id)
 	return id == "arjuna" if _place == "cosmos" else WarDays.PALACE.has(id) == (_place == "palace")
 
 
@@ -237,17 +245,41 @@ func _go_to(place: String) -> void:
 		_palace.visible = place == "palace"
 	if _cosmos:
 		_cosmos.visible = place == "cosmos"
-	sun_light.shadow_enabled = not inside
-	WarField.light(self, place if inside else _light)
+	if (place == "wheel") != (was == "wheel"):
+		_into_the_wheel(place == "wheel")
+	sun_light.shadow_enabled = not inside or place == "wheel"
+	WarField.light(self, place if inside and place != "wheel" else _light)
 	if (place == "cosmos") != (was == "cosmos"):
 		_through_the_light(place == "cosmos")
 		return
-	if place == "palace" and was == "field" and at > 0:
+	if at > 0:
 		_black.color.a = 1.0
 	elif inside or _black.color.a > 0.5:
 		return
 	_black.color.a = 1.0
 	create_tween().tween_property(_black, "color:a", 0.0, 1.1)
+
+
+func _into_the_wheel(there: bool) -> void:
+	if _wheel == null:
+		_wheel = WarProps.wheel()
+		add_child(_wheel)
+	_wheel.visible = there
+	var n := 0
+	for id: String in _actors:
+		if WarDays.PALACE.has(id) or id != "abhimanyu" and not _actors[id]["red"]:
+			continue
+		var a: Dictionary = _actors[id]
+		if there:
+			a["before"] = [a["rig"].position, a["face"]]
+			var out := Vector3.ZERO if id == "abhimanyu" else WarField.BLUE.rotated(Vector3.UP, [2.6, 1.2, 4.1, 5.4][n % 4]) * 4.2
+			n += int(id != "abhimanyu")
+			a["rig"].position = WarProps.WHEEL_AT + out
+			a["face"] = WarProps.WHEEL_AT if id != "abhimanyu" else WarProps.WHEEL_AT + WarField.BLUE.rotated(Vector3.UP, 2.6) * 4.0
+		else:
+			a["rig"].position = a["before"][0]
+			a["face"] = a["before"][1]
+		a["goal"] = a["rig"].position
 
 
 ## Arjuna is given the divine eye, or his own eyes back: white light, and he is elsewhere.
@@ -282,7 +314,8 @@ func _through_the_light(there: bool) -> void:
 ## After a battle the beaten man is on his knees, or on the ground.
 func _line_state(b: Dictionary) -> void:
 	var a: Dictionary = _actors[b["foe"]]
-	a["rig"].set_state("death" if b.get("falls", false) else "stun")
+	if b["rule"] != "hold":
+		a["rig"].set_state("death" if b.get("falls", false) else "stun")
 
 
 func _yaw_to(side: Vector3) -> float:
@@ -576,6 +609,8 @@ func _cut(shot: String, about: String) -> void:
 	_subject = about
 	_shot_t = 0.0
 	_side = -_side
+	if shot in ["face", "close", "low", "medium", "wheel_low"] and not _actors[about]["mace"] and _actors[about]["rig"].bow:
+		_side = 1.0  # from the side of the empty hand: the bow would hide the face
 	_frozen.clear()
 	for id: String in _actors:
 		var a: Dictionary = _actors[id]
@@ -593,6 +628,9 @@ func _do(d: PackedStringArray) -> void:
 			if d[0] == "volley":
 				WarField.volley(self, WarField.BLUE)
 			WarField.volley(self, -WarField.BLUE, 220, d[0] == "fire_red")
+		"pillow":
+			if has_meta("pillow"):
+				get_meta("pillow").visible = true
 		"cheer":
 			WarField.cheer(_troops, 4.0)
 		"conch":
@@ -607,6 +645,24 @@ func _do(d: PackedStringArray) -> void:
 			var from := _light
 			_light = d[1]
 			create_tween().tween_method(func(t: float) -> void: WarField.light(self, from, _light, t), 0.0, 1.0, 2.2)
+		"music":
+			_audio.play_music(d[1])
+		"lake":
+			var water := WarProps.lake()
+			add_child(water)
+			water.position = WarField.BLUE * -9.0 + Vector3(0, 0.05, 0)
+		"camp":
+			add_child(WarProps.burning_camp())
+		"fires":
+			_sky_fires = WarProps.two_fires(self, WarField.BLUE * 7.0 + WarField.ALONG * 9.0 + Vector3(0, 9.0, 0), WarField.BLUE * -7.0 + WarField.ALONG * 9.0 + Vector3(0, 9.0, 0))
+			_audio.play_sfx("astra_brahmastra", 0.7, -2.0)
+			_shake = 1.0
+		"fires_end":
+			if _sky_fires:
+				for n: Node3D in _sky_fires.get_children():
+					n.create_tween().tween_property(n, "scale", Vector3.ONE * 0.01, 1.2).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+				_sky_fires.create_tween().tween_callback(_sky_fires.queue_free).set_delay(1.3)
+				_sky_fires = null
 		"devour":
 			if _cosmos:
 				_cosmos.devour()
@@ -646,6 +702,29 @@ func _do(d: PackedStringArray) -> void:
 			if _discs.has(d[1]):
 				_discs[d[1]].queue_free()
 				_discs.erase(d[1])
+		"bed":  # he fell, and the arrows hold him above the ground
+			rig.set_state("death")
+			rig.position.y = 0.52
+			rig.laid_down = true
+			a["goal"] = rig.position
+			_lay_bed(rig)
+		"emerge":
+			rig.position = a["home"] - a["aim"] * 4.2 + Vector3(0, -2.0, 0)
+			_audio.play_sfx("astra_varunastra", 0.8, -6.0)
+		"stuck":
+			var c: WarChariot = _chariots.get(d[1])
+			if c:
+				var k := c.global_transform.basis.orthonormalized()
+				c.position.y -= 0.34
+				c.rotate_object_local(Vector3.FORWARD, 0.16)
+				rig.position = c.position * Vector3(1, 0, 1) + k.x * 2.1 + k.z * 0.5
+				a["goal"] = rig.position
+				a["face"] = _actors[_other(d[1])]["rig"].position
+				_frozen[d[1]] = {"p": rig.position, "f": (a["face"] - rig.position).normalized()}
+				rig.rotation.y = atan2(-_frozen[d[1]]["f"].x, -_frozen[d[1]]["f"].z)
+		"soul":
+			WarProps.soul(self, rig.bone_position("spine2"), sun_light.global_basis.z)
+			_audio.play_sfx("astra_suryastra", 0.5, -8.0)
 		"go":
 			a["goal"] = rig.position + (a["face"] - rig.position).normalized() * float(d[2])
 			_frozen[d[1]]["p"] = a["goal"]
@@ -659,6 +738,26 @@ func _do(d: PackedStringArray) -> void:
 			if a["mace"]:
 				rig.act(d[2], 0.9)
 				_audio.play_sfx("mace_swing")
+
+
+## Once he lies still, the arrows are set under him, as long as he is.
+func _lay_bed(rig: HeroRig) -> void:
+	await get_tree().create_timer(1.6).timeout
+	if not is_instance_valid(rig):
+		return
+	var head := rig.bone_position("head")
+	var foot := (rig.bone_position("foot.L") + rig.bone_position("foot.R")) * 0.5
+	var way := (head - foot) * Vector3(1, 0, 1)
+	var bed := WarProps.arrow_bed(way.length() + 0.25, head.y - 0.10)
+	add_child(bed)
+	bed.position = (head + foot) * 0.5 * Vector3(1, 0, 1)
+	bed.rotation.y = atan2(way.x, way.z)
+	var p := WarProps.pillow(head.y - 0.08)
+	add_child(p)
+	p.position = head * Vector3(1, 0, 1) + way.normalized() * 0.06
+	p.rotation.y = bed.rotation.y
+	p.visible = false
+	set_meta("pillow", p)
 
 
 func _flash() -> void:
@@ -804,6 +903,26 @@ func _frame() -> Array:
 			return [s + Vector3(0.95 - 0.02 * t, h * 0.62, -2.5 + 0.03 * t), s + Vector3(-0.05, h - 0.22, 0.1), 38.0]
 		"form_side":  # Arjuna small before it, both in one picture
 			return [V + Vector3(5.2 - 0.08 * t, 0.7, 5.0), V + Vector3(-1.2, 12.5, -30.0), 64.0]
+		"wheel_top":  # from the birds, sinking towards the boy
+			var e := smoothstep(0.0, 1.0, t / 10.0)
+			return [WarProps.WHEEL_AT + Vector3(0, lerpf(44.0, 17.0, e), lerpf(44.0, 27.0, e)), WarProps.WHEEL_AT + Vector3(0, 0, lerpf(4.0, 0.0, e)), 54.0]
+		"wheel_in":
+			var a := 0.6 + 0.10 * t
+			return [s + Vector3(cos(a), 0.42, sin(a)) * 6.4, s + up * 1.3, 48.0]
+		"wheel_low":
+			return [s + f * -2.6 + r * 0.9 + up * 0.7, s + f * 10.0 + up * 2.2, 52.0]
+		"bed":  # along the ground beside him
+			return [s + r * (2.9 - 0.05 * t) + up * 0.95, s + up * 0.45 - f * 0.1, 40.0]
+		"bed_high":
+			return [s + r * 1.5 + f * 0.5 + up * (3.0 + 0.10 * t), s + up * 0.3, 46.0]
+		"lake":
+			return [WarField.ALONG * -8.5 + WarField.BLUE * -1.0 + up * 1.7, WarField.BLUE * -8.5 + WarField.ALONG * (1.0 + 0.1 * t) + up * 0.7, 46.0]
+		"fires":
+			return [WarField.ALONG * (-13.0 + 0.15 * t) + up * 1.6, WarField.ALONG * 9.0 + up * 6.2, 62.0]
+		"camp":
+			return [WarField.BLUE * (-3.0 + 0.12 * t) + WarField.ALONG * -4.0 + up * 2.2, WarField.BLUE * 20.0 + up * 3.0, 52.0]
+		"wheel_stuck":
+			return [s + f * 3.4 + r * 1.9 + up * 0.8, s + up * 1.0 - f * 0.6, 44.0]
 		"dark":
 			return [s + f * (1.7 - 0.02 * t) + r * 1.0 + up * (h - 0.35), s + up * (h - 0.10), 34.0]
 	return [WarField.ALONG * -25.0 + WarField.BLUE * (5.0 - 0.6 * t) + up * (8.0 - 0.16 * t), WarField.ALONG * 4.0 + up * 0.5, 50.0]  # field

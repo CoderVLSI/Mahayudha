@@ -195,7 +195,7 @@ func preview_astra(id: String) -> void:
 static func files(hero: String) -> Array:
 	var out := []
 	for p in ["models/%s.glb", "models/bow_%s.glb", "models/arrow_%s.glb", "models/chariot_%s.glb", "models/mace_%s.glb", "textures/heroes/%s_body.jpg", "textures/heroes/%s_body_n.png", "textures/heroes/%s_body_orm.png", "textures/heroes/%s_face.jpg"]:
-		var path: String = "res://assets/" + p % hero
+		var path: String = "res://assets/" + p % (HeroRig.LENDS.get(hero, hero) if "bow" in p or "arrow" in p or "chariot" in p else hero)
 		if ResourceLoader.exists(path):
 			out.append(path)
 	return out

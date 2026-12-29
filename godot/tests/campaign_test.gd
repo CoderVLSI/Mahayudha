@@ -6,6 +6,7 @@ var fails := 0
 var checks := 0
 var war: Node
 var gs: Node
+var _days := [1, 19]
 
 func _init() -> void:
 	run()
@@ -67,6 +68,8 @@ func run() -> void:
 	var args := {}
 	for a in OS.get_cmdline_user_args():
 		args[a.get_slice("=", 0)] = a.get_slice("=", 1)
+	if args.has("days"):
+		_days = [int(args["days"].get_slice("-", 0)), int(args["days"].get_slice("-", 1))]
 	if args.has("bots"):
 		await bots(args["bots"].split(","), int(args.get("n", "4")), int(args.get("level", "1")))
 	else:
@@ -99,7 +102,7 @@ func words() -> void:
 	var lost := glyphs.keys().filter(func(g: int) -> bool: return g > 32 and g != 0x200D and g != 0x200C and not fonts.any(func(f: Font) -> bool: return f.has_char(g)))
 	ok(lost.is_empty(), "every letter of it can be drawn", lost)
 	ok(WarDays.DAYS.size() == 19, "eighteen days and the night after")
-	var ids: Array = gs.CHARACTER_ORDER + gs.MACE_FIGHTERS.keys()
+	var ids: Array = gs.CHARACTER_ORDER + gs.MACE_FIGHTERS.keys() + ["abhimanyu"]
 	var gifts := []
 	for d in WarDays.DAYS.size():
 		var day: Dictionary = WarDays.DAYS[d]
@@ -125,10 +128,12 @@ func words() -> void:
 				wrong.append(l[0])
 			for w: String in (l[2] if l.size() > 2 else "").split(" ", false):
 				var bits := w.replace("@", ":").split(":")
-				var who: String = bits[2] if bits[0] == "shot" and bits.size() > 2 else (bits[1] if ["draw", "loose", "kneel", "rise", "fall", "win", "go", "cast", "strike", "home", "to", "talk", "bless", "fold", "raise", "discus", "discus_end"].has(bits[0]) else "")
+				var who: String = bits[2] if bits[0] == "shot" and bits.size() > 2 else (bits[1] if ["draw", "loose", "kneel", "rise", "fall", "win", "go", "cast", "strike", "home", "to", "talk", "bless", "fold", "raise", "discus", "discus_end", "bed", "emerge", "stuck", "soul"].has(bits[0]) else "")
 				if not who.is_empty() and (not WarDays.NAMES.has(who) or not ResourceLoader.exists("res://assets/models/%s.glb" % who)):
 					wrong.append(w)
-				if bits[0] == "place" and not ["palace", "field"].has(bits[1]):
+				if bits[0] == "place" and not ["palace", "field", "wheel", "cosmos"].has(bits[1]):
+					wrong.append(w)
+				if bits[0] == "music" and not ResourceLoader.exists("res://assets/audio/music/%s.ogg" % bits[1]):
 					wrong.append(w)
 				if bits[0] == "light" and not WarField.LIGHTS.has(bits[1]):
 					wrong.append(w)
@@ -195,8 +200,8 @@ func screens() -> void:
 	ok(w._day == 2 and not w._start.disabled, "the war opens on the next day")
 	w._choose(3)
 	ok(w._start.disabled, "a later day waits its turn")
-	w._choose(17)
-	ok(w._start.disabled and w._start.text == "COMING SOON", "a day not finished says so")
+	w._choose(18)
+	ok(w._start.disabled and w._start.text == "WIN DAY 18 FIRST", "and so does the night after the war", w._start.text)
 	war.choosing = true
 	var a := await open("astra_select")
 	a._show("vajrastra")
@@ -226,11 +231,13 @@ func screens() -> void:
 	ok(g._words.get_child_count() == war.gita(18)["verses"][77]["w"].size() * 2, "word by word shows every word")
 
 
-## Every line of the first five days, with the verses inside their frame.
+## Every line of every day, with the verses inside their frame: story, or days=6-10 for some.
 func story() -> void:
-	for d in WarDays.READY:
-		for p in ["before", "after"]:
-			war.begin(d)
+	for d in range(_days[0] - 1, _days[1]):
+		for p in ["before", "lead", "after"]:
+			if p == "lead" and WarDays.DAYS[d]["battles"].size() < 2:
+				continue
+			war.begin(d, 0 if p != "after" else WarDays.DAYS[d]["battles"].size() - 1)
 			war.told = "" if p == "before" else p
 			var s := await open("cutscene", 2)
 			ok(await until(func() -> bool: return s._ready_to_play), "day %d, %s: the scene opens" % [d + 1, p])

@@ -12,7 +12,7 @@ var _t := 0.0
 
 
 func setup(hero: String) -> bool:
-	var path := "res://assets/models/chariot_%s.glb" % hero
+	var path := "res://assets/models/chariot_%s.glb" % HeroRig.LENDS.get(hero, hero)
 	if not ResourceLoader.exists(path):
 		return false
 	add_child((load(path) as PackedScene).instantiate())

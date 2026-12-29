@@ -118,7 +118,7 @@ func _refresh() -> void:
 	var c := mini(_day + 1, 18)
 	_gita.text = "BHAGAVAD GITA, CHAPTER %d      %d of %d read" % [c, _war.read_in(c), _war.CHAPTERS[c - 1]]
 	_gita.visible = _day < 18
-	_duel.text = "%s  vs  %s" % [b.get("as", WarDays.NAMES[b["hero"]]), WarDays.NAMES[b["foe"]]]
+	_duel.text = "%s  vs  %s" % [WarDays.NAMES[b["hero"]], WarDays.NAMES[b["foe"]]]
 	_level.text = "DIFFICULTY:  " + ["EASY", "NORMAL", "HARD"][_gs.difficulty]
 	for i in _beads.size():
 		_beads[i].stars = _war.stars.get(i, 0)

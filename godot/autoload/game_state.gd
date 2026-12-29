@@ -795,6 +795,7 @@ func _ensure_valid_selections() -> void:
 
 
 func get_character(char_id: String) -> Dictionary:
+	char_id = HeroRig.LENDS.get(char_id, char_id)  # who fights with another's bow fights as they do
 	if CHARACTERS.has(char_id):
 		return CHARACTERS[char_id]
 	return CHARACTERS[CHARACTER_ORDER[0]]

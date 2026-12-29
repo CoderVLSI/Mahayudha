@@ -462,7 +462,7 @@ func _spawn_archers() -> void:
 		opp_char_id = _war["foe"]
 		player_astras = get_node("/root/Campaign").astras
 		opp_astras = _war.get("foe_astras", gs.HERO_ASTRAS[opp_char_id])
-		p_name = _war.get("as", WarDays.NAMES[player_char_id])
+		p_name = WarDays.NAMES[player_char_id]
 		o_name = WarDays.NAMES[opp_char_id]
 
 	player_archer = ArcherScript.new()
@@ -527,7 +527,7 @@ func _apply_war() -> void:
 		opponent_archer._ai_astra_delay = lerpf(9.0, 3.0, opponent_archer.ai_skill)
 	# Most of these men live to fight another day.
 	opponent_archer.yields = not _war.get("falls", false)
-	player_archer.yields = not _war.has("as")
+	player_archer.yields = _war["hero"] != "abhimanyu"
 	_cues = (_war["cues"] as Array).duplicate()
 
 
