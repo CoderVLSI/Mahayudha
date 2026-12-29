@@ -711,6 +711,7 @@ func _update_crosshair_aim(delta: float) -> void:
 	if hud and hud.has_method("update_crosshair"):
 		var draw_ratio: float = player_archer.get_draw_ratio() if player_archer.has_method("get_draw_ratio") else 0.0
 		hud.update_crosshair(draw_ratio, is_locked_on, _crosshair_tint, player_archer.is_perfect_window())
+		hud.set_reload_cooldown(player_archer.reload_timer if player_archer.is_reloading else 0.0, player_archer.RELOAD_TIME)
 
 
 func add_camera_shake(amount: float) -> void:

@@ -105,7 +105,7 @@ func _bind_hud() -> void:
 		["block", "BLOCK", Vector2(200, 170), 96.0, Color(0.35, 0.62, 0.98), func() -> void: player_archer.set_block(true), func() -> void: player_archer.set_block(false)],
 		["dodge", "DODGE", Vector2(314, 66), 80.0, Color(0.25, 0.82, 0.52), tap.call("dodge"), none],
 		["leap", "LEAP", Vector2(92, 212), 84.0, Color(0.85, 0.85, 0.9), tap.call("leap"), none],
-		["special", {"quake": "EARTH\nQUAKE", "vajra": "DIAMOND\nBODY"}[player_archer.special], Vector2(82, 326), 108.0, player_archer.get_node("/root/GameState").MACE_FIGHTERS[player_archer.id]["color"], tap.call("special"), none],
+		["special", {"quake": "QUAKE", "vajra": "VAJRA"}[player_archer.special], Vector2(82, 326), 108.0, player_archer.get_node("/root/GameState").MACE_FIGHTERS[player_archer.id]["color"], tap.call("special"), none],
 	], "W A S D  move        Left click  attack (3-hit combo)        E  heavy\nRight click  block, tap late to parry        Q  dodge        Space / Shift  leap        R  special\n\nHeavy blows break a guard. Against the Diamond Body, land the 2nd combo hit: the thighs.")
 	hud.update_timer(time_remaining)
 

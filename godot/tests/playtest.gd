@@ -350,6 +350,7 @@ func phone() -> void:
 	drag(1, fb + Vector2(-60, 0), Vector2(-60, 0))
 	await sec(0.1)
 	ok(a.camera_yaw_offset != yaw, "sliding the fire thumb adjusts aim")
+	ok(a.hud._fire_charge_ring.held and a.hud._fire_charge_ring._knob.x < -5.0, "the fire knob follows the thumb")
 	var q: int = p.quiver
 	touch(1, false, fb + Vector2(-200, 0))
 	await sec(0.1)
@@ -357,6 +358,19 @@ func phone() -> void:
 	touch(0, false, js)
 	await sec(0.1)
 	ok(p.touch_move_vec == Vector2.ZERO, "joystick releases")
+	ok(not a.hud._fire_charge_ring.held and a.hud._fire_charge_ring._knob == Vector2.ZERO, "the fire knob springs back")
+	for b in a.hud._bow_cluster.get_children():
+		if b.sign_id in ["jump", "dodge"]:
+			var got := [0]
+			var count := func() -> void: got[0] += 1
+			var sig: Signal = a.hud.jump_pressed if b.sign_id == "jump" else a.hud.dodge_pressed
+			sig.connect(count)
+			touch(3, true, b.get_global_rect().get_center())
+			await sec(0.05)
+			touch(3, false, b.get_global_rect().get_center())
+			sig.disconnect(count)
+			ok(got[0] == 1, b.sign_id + " button works by touch, once", got[0])
+			await sec(1.2)
 	var slot: Vector2 = (a.hud._astra_slots[1]["panel"] as Control).get_global_rect().get_center()
 	touch(0, true, slot)
 	await sec(0.05)

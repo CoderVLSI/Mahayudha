@@ -15,6 +15,7 @@ Last updated 2026-12-28. Read this first, then `README.md`.
 - **Antigravity's assets** (branch `antigravity-assets`, 146 files) are fitted by `tools/world/fit_antigravity.py`: 8 astra icons, 70 voices, 42 sounds, ambience, fonts, ground/rock/stone/cloth textures, sky, rocks.
 - New world: `battlefield.gd` (mountains, grass, surfaces), `battle_ground.gdshader`, sky photograph.
 - **Main menu**: `menu_stage.gd` (live battlefield, one camera shot per menu line, slow tour when idle), `menu_item.gd`, `main_menu.gd`.
+- **Battle screen**: `hud.gd` builds it for both kinds of duel, `hud_parts.gd` draws the pieces (bars with a trail of the last blow, clock ribbon, astra slots, arrow marks). `HudParts.RoundButton` is the joystick-like round button; its icons are drawn in `HudParts.Signs`, so there are no icon files. `RoundButton.make(sign, caption, size, colour)` adds another.
 - **Warriors, Astras, Play with a friend**: `epic_screen.gd` is their base; `epic_ui.gd` (panels, buttons, lettering) and `epic_tile.gd` (pictures to pick) are the shared look. All screens use one `MenuStage`, which is handed from screen to screen (`claim` / `park`); `MODES` says where the heroes stand per screen. Heroes load in the background with `set_hero`.
 - Difficulty Easy/Normal/Hard for both modes (`GameState.difficulty`, `archer.gd` `ai_skill`). Archer health is 1.6 times what it was.
 
@@ -22,7 +23,7 @@ Last updated 2026-12-28. Read this first, then `README.md`.
 
 | Command (`godot4 --headless --path godot --fixed-fps 60 --script ...`) | Result |
 |---|---|
-| `res://tests/playtest.gd -- matches=0` | 99 checks |
+| `res://tests/playtest.gd -- matches=0` | 97 checks |
 | `res://tests/playtest.gd -- level=1 matches=8` (0 easy, 1 normal, 2 hard) | bot wins 8/8, 6/8, 2/8; about 25 s a duel |
 | `res://tests/mace_playtest.gd` | 38 checks |
 | `res://tests/menu_test.gd` | 32 checks, all menu screens |
