@@ -33,7 +33,7 @@ Last updated 2026-12-28. Read this first, then `README.md`.
 
 - Antigravity did not deliver 28 files: icons `astra_vasavishakti` and `mahayudha_emblem`; all 10 of `fx/`; 4 backgrounds and 2 app icons; models banyan, chariot, chariot_broken, palace, war_tent, weapon_rack; 4 music tracks. **There is no music.**
 - Never tested: an online duel over the internet against the hosted server (only on one machine), a real phone (speed, heat, touch feel).
-- Five hero portraits show the older designs. Offer to change them, do not change unasked.
+- Portraits of the five heroes other than Ashwatthama are made from their game models, free of charge: `tools/characters/portrait_shots.gd` photographs, `portraits.py` paints. Run both again if a model changes. Ashwatthama keeps the owner's painting.
 
 ## What the owner asked for
 
