@@ -28,6 +28,15 @@ const NAMES := {
 ## They are in the palace, far from the war: on the field Sanjaya is only a voice.
 const PALACE := ["sanjaya", "dhritarashtra"]
 
+## The names by which Krishna is called in the scenes, and what tradition takes them to mean.
+const EPITHETS := {
+	"Achyuta": "he who never falls", "Govinda": "the herdsman, protector of the cows", "Madhusudana": "slayer of the demon Madhu",
+	"Janardana": "he to whom people turn for help", "Keshava": "he of the beautiful hair", "Purushottama": "the highest of persons",
+	"Vishveshvara": "lord of the universe", "Yadava": "son of the house of Yadu", "Hrishikesha": "lord of the senses",
+	"Varshneya": "son of the Vrishni clan", "Madhava": "lord of Lakshmi, born in the line of Madhu", "Vasudeva": "son of Vasudeva, and he who dwells in all",
+	"Yogeshvara": "lord of yoga", "Keshinishudana": "slayer of the horse demon Keshi", "Jagannatha": "lord of the world",
+}
+
 ## Verses as they are spoken in the scenes, where the reader's plain English only reports them.
 const SPOKEN := {
 	"1.1": "On the field of dharma, on the field of the Kurus, they gathered, eager for battle. My sons, and the sons of Pandu: what did they do, Sanjaya?",
@@ -37,6 +46,20 @@ const SPOKEN := {
 	"4.8": "To protect the good, to destroy those who do evil, and to set dharma firm again, I am born in age after age.",
 	"2.38": "Hold pleasure and pain, gain and loss, victory and defeat as equal, and make ready for battle. So you will do no wrong.",
 	"4.42": "With the sword of knowledge, cut through this doubt in your heart, born of not knowing. Take your stand in yoga. Rise, Bharata!",
+	"1.32": "I do not want victory, Krishna, nor a kingdom, nor its joys. What use is a kingdom to us, Govinda? What use are pleasures, or life itself?",
+	"2.4": "How can I shoot at Bhishma and at Drona, Madhusudana? They deserve my reverence, destroyer of foes, not my arrows.",
+	"2.7": "My mind no longer knows what is right. Tell me clearly what is better. I am your student. I have come to you. Teach me.",
+	"3.1": "If you hold understanding higher than action, Janardana, why do you drive me to this terrible deed, Keshava?",
+	"11.3": "You are all that you say you are, supreme Lord. And yet, Purushottama, I long to see it: your form as Lord of all.",
+	"11.8": "You cannot see me with these eyes of yours. I give you a divine eye. Now look upon my power.",
+	"11.16": "I see you everywhere, endless in form: so many arms, so many mouths and eyes! I find no end to you, no middle, no beginning, Vishveshvara, whose body is the universe.",
+	"11.19": "Without beginning, without end, your arms past counting, the sun and the moon your eyes, your mouth a blazing fire. You scorch the whole universe with your light.",
+	"11.28": "As the many currents of rivers rush to the ocean, so these heroes of the world of men are rushing into your burning mouths.",
+	"11.31": "Tell me who you are, in this terrible form. I bow to you, best of gods. Have mercy! I want to know you, who were there at the beginning.",
+	"11.41": "I took you for my friend. I called out: Hey Krishna! Hey Yadava! Hey, my friend! I did not know your greatness. I spoke in carelessness, or in love.",
+	"11.42": "If I made fun of you, Achyuta, when we played, or rested, or sat at our meals, alone or before others, forgive me. You are beyond all measure.",
+	"11.46": "Let me see you as you were: with the crown, the mace, and the discus in your hand. You of a thousand arms, be again the one I know.",
+	"11.51": "I see your gentle human face, Janardana. Now my mind is my own again.",
 	"18.73": "My confusion is gone, Achyuta. By your grace I remember who I am. I stand firm, my doubts are gone. I will do as you say.",
 }
 
@@ -52,14 +75,31 @@ const DAYS: Array[Dictionary] = [
 			["sanjaya", "I see it as if I stood there, O King. Eleven armies for your sons. Seven for the sons of Pandu.", "shot:sight@sanjaya"],
 			["sanjaya", "Each waits for the other to begin.", "place:field shot:field cheer"],
 			["sanjaya", "Before the first arrow, Yudhishthira put down his weapons and walked alone into our ranks. He touched the feet of Bhishma, of Drona and of Kripa, and asked their leave to fight them. They blessed him.", "shot:two@yudhishthira to:bhishmacharya go:yudhishthira:4.4 fold:yudhishthira light:morning"],
-			["arjuna", "Krishna, drive my chariot between the two armies. Let me see who has come to die here.", "shot:over@arjuna to:krishna home:yudhishthira"],
+			["arjuna", "Achyuta, drive my chariot between the two armies. Let me see who has come to die here.", "shot:over@arjuna to:krishna home:yudhishthira"],
 			["sanjaya", "He looked, and saw grandfathers, teachers, uncles, brothers, sons and friends, on both sides.", "shot:red"],
-			["arjuna", "My limbs fail. My mouth is dry. Gandiva slips from my hand. What is a kingdom to me, if these are the people I must kill for it?", "shot:close@arjuna to:krishna kneel:arjuna"],
-			["@", "1.47"],
-			["sanjaya", "Then, between the two armies, Krishna spoke to him.", "shot:two@krishna to:arjuna"],
-			["@", "2.3", "shot:close@krishna to:arjuna"], ["@", "2.20", "shot:two@krishna to:arjuna"], ["@", "2.47", "shot:medium@krishna to:arjuna"], ["@", "4.7", "shot:low@krishna to:arjuna bless:krishna"], ["@", "4.8", "shot:close@krishna to:arjuna bless:krishna"],
-			["sanjaya", "Arjuna asked to see him as he truly is. And Krishna showed him: all the worlds in one body, brighter than a thousand suns, and every warrior on this field rushing into its mouths like rivers to the sea.", "shot:vision@arjuna light:vision vision rise:arjuna"],
-			["@", "11.32", "shot:vision@arjuna"], ["@", "11.33", "shot:vision@arjuna"], ["@", "18.66", "shot:close@krishna to:arjuna light:morning vision_end bless:krishna"], ["@", "18.73", "shot:over@arjuna to:krishna"],
+			["arjuna", "My limbs fail. My mouth is dry. Gandiva slips from my hand.", "shot:close@arjuna to:krishna kneel:arjuna"],
+			["@", "1.32", "shot:low@arjuna to:krishna"],
+			["@", "1.47", "shot:sun@arjuna"],
+			["@", "2.3", "shot:close@krishna to:arjuna"], ["@", "2.4", "shot:close@arjuna to:krishna"], ["@", "2.7", "shot:over@arjuna to:krishna fold:arjuna"],
+			["sanjaya", "Then, between the two armies, Krishna spoke to him.", "shot:two@krishna to:arjuna fold:arjuna"],
+			["@", "2.20", "shot:medium@krishna to:arjuna fold:arjuna"], ["@", "2.47", "shot:close@krishna to:arjuna fold:arjuna"],
+			["@", "3.1", "shot:close@arjuna to:krishna"],
+			["@", "4.7", "shot:low@krishna to:arjuna bless:krishna"], ["@", "4.8", "shot:close@krishna to:arjuna bless:krishna"],
+			["@", "11.3", "shot:over@arjuna to:krishna fold:arjuna"],
+			["@", "11.8", "shot:face@krishna to:arjuna bless:krishna"],
+			["@", "11.12", "place:cosmos shot:form_back@arjuna light:morning rise:arjuna"],
+			["@", "11.16", "shot:form_rise@arjuna"],
+			["@", "11.19", "shot:form_face@arjuna kneel:arjuna"],
+			["@", "11.28", "shot:form_river@arjuna devour"],
+			["@", "11.31", "shot:form_arjuna@arjuna fold:arjuna"],
+			["@", "11.32", "shot:form_wide@arjuna fold:arjuna thunder quake"],
+			["@", "11.33", "shot:form_hands@arjuna fold:arjuna"],
+			["@", "11.41", "shot:form_side@arjuna fold:arjuna"],
+			["@", "11.42", "shot:form_arjuna@arjuna fold:arjuna"],
+			["@", "11.46", "shot:form_face@arjuna fold:arjuna"],
+			["@", "11.51", "place:field shot:over@arjuna to:krishna fold:arjuna"],
+			["@", "18.66", "shot:close@krishna to:arjuna bless:krishna"],
+			["@", "18.73", "shot:close@arjuna to:krishna rise:arjuna"],
 			["sanjaya", "Arjuna took up his bow. The conches sounded, and the sky shook.", "shot:low@arjuna light:morning conch cheer draw:arjuna"],
 		],
 		"battles": [{
@@ -467,13 +507,20 @@ const DAYS: Array[Dictionary] = [
 ]
 
 
+const VERSE_VOICES := {
+	"1.1": "dhritarashtra", "1.47": "", "11.12": "sanjaya", "18.78": "sanjaya",
+	"1.32": "arjuna", "2.4": "arjuna", "2.7": "arjuna", "3.1": "arjuna", "6.34": "arjuna", "11.3": "arjuna", "11.16": "arjuna", "11.19": "arjuna", "11.28": "arjuna",
+	"11.31": "arjuna", "11.36": "arjuna", "11.40": "arjuna", "11.41": "arjuna", "11.42": "arjuna", "11.46": "arjuna", "11.51": "arjuna", "18.73": "arjuna",
+}
+
+
 static func label(i: int) -> String:
 	return "AFTER THE WAR" if DAYS[i].has("epilogue") else "DAY %d" % (i + 1)
 
 
 ## Who says a verse of the Gita. All but a few of those shown are Krishna's own words.
 static func verse_voice(ref: String) -> String:
-	return {"1.1": "dhritarashtra", "1.47": "", "18.73": "arjuna", "18.78": "sanjaya"}.get(ref, "krishna")
+	return VERSE_VOICES.get(ref, "krishna")
 
 
 ## The words that are heard in a line.

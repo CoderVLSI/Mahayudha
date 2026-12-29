@@ -15,7 +15,7 @@ const LIGHTS := {
 	"storm": {"sun": Color(0.70, 0.76, 0.90), "power": 0.75, "high": 34.0, "air": Color(0.46, 0.51, 0.62), "fill": 0.50, "fog": Color(0.33, 0.35, 0.40), "haze": 0.0085, "set": 0.0, "tone": Color(0.34, 0.38, 0.47), "night": 0.0},
 	"night": {"sun": Color(0.52, 0.64, 1.0), "power": 0.65, "high": 36.0, "air": Color(0.26, 0.32, 0.54), "fill": 0.55, "fog": Color(0.05, 0.06, 0.12), "haze": 0.0075, "set": 0.0, "tone": Color(0.5, 0.5, 0.6), "night": 1.0},
 	"palace": {"sun": Color(1.0, 0.88, 0.72), "power": 0.70, "high": 32.0, "air": Color(0.56, 0.52, 0.52), "fill": 0.42, "fog": Color(0.30, 0.20, 0.14), "haze": 0.0, "set": 0.3, "tone": Color.WHITE, "night": 0.0},
-	"vision": {"sun": Color(1.0, 0.72, 0.36), "power": 0.9, "high": 20.0, "air": Color(0.42, 0.34, 0.56), "fill": 0.42, "fog": Color(0.10, 0.05, 0.12), "haze": 0.004, "set": 0.0, "tone": Color(0.4, 0.3, 0.5), "night": 1.0},
+	"cosmos": {"sun": Color(1.0, 0.80, 0.52), "power": 0.45, "high": 24.0, "air": Color(0.44, 0.34, 0.62), "fill": 0.50, "fog": Color(0.10, 0.05, 0.12), "haze": 0.0, "set": 0.0, "tone": Color(0.4, 0.3, 0.5), "night": 1.0},
 }
 
 
@@ -141,29 +141,6 @@ static func volley(field: Node3D, from_side: Vector3, count := 220, fire := fals
 	field.get_node("/root/AudioManager").play_sfx("astra_bhargavastra" if fire else "bow_release", 0.8, -3.0)
 
 
-## The form of the universe, as light: rings within rings, and everything on the field drawn into it.
-## The Vishvarupa: Krishna as tall as a hill, inside the light.
-static func universal_form(into: Node3D, feet: Vector3, before: Vector3) -> void:
-	var k := HeroRig.new()
-	into.add_child(k)
-	if not k.setup("krishna"):
-		return
-	k.pose.active = false  # the cloth is reckoned in metres of a man
-	k.scale = Vector3.ONE * 9.0
-	k.global_position = feet
-	var to := before - feet
-	k.global_rotation = Vector3(0, atan2(-to.x, -to.z), 0)
-	k.tree.set("parameters/bless/blend_amount", 1.0)
-	for m: String in HeroMaterials.FLASHING:
-		var mat: StandardMaterial3D = k.materials[m]
-		mat.emission = Color(1.0, 0.62, 0.24)
-		mat.disable_fog = true
-		mat.rim_enabled = true
-		mat.rim = 1.0
-		var tw := k.create_tween()
-		tw.tween_property(mat, "emission_energy_multiplier", 0.16, 1.6).from(2.0)
-
-
 ## Krishna's discus: a wheel of fire with a bright edge, turning above the hand.
 static func discus() -> Node3D:
 	var n := Node3D.new()
@@ -205,39 +182,4 @@ static func discus() -> Node3D:
 	l.omni_range = 4.0
 	l.light_energy = 0.7
 	n.add_child(l)
-	return n
-
-
-static func vision(field: Node3D, at: Vector3) -> Node3D:
-	var n := Node3D.new()
-	field.add_child(n)
-	n.global_position = at
-	var gold := Color(1.0, 0.93, 0.70)
-	var ember := Color(1.0, 0.46, 0.12)
-	for d in [[AstraFX.GLOW, 15.0, 0.0, 1.2], [AstraFX.FLARE, 10.0, 0.05, 1.0], [AstraFX.MANDALA, 6.4, 0.10, 1.4], [AstraFX.MANDALA, 10.5, -0.05, 1.0], [AstraFX.SPIRAL, 13.5, -0.12, 0.7]]:
-		var i := AstraFX._disc(n, d[0], Vector3.ZERO, d[1], gold, ember, true, {"fade": 0.0})
-		var m := i.material_override as ShaderMaterial
-		i.create_tween().tween_method(func(v: float) -> void: m.set_shader_parameter("fade", v), 0.0, d[3], 2.4)
-	# Rivers of sparks running into the light, as the warriors run into its mouths.
-	var p := CPUParticles3D.new()
-	p.amount = 160
-	p.lifetime = 3.0
-	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	p.emission_sphere_radius = 24.0
-	p.gravity = Vector3.ZERO
-	p.radial_accel_min = -9.0
-	p.radial_accel_max = -4.0
-	p.scale_amount_min = 0.12
-	p.scale_amount_max = 0.42
-	var q := QuadMesh.new()
-	q.material = VFXSpawner._make_spark_material(Color(1.0, 0.72, 0.32))
-	p.mesh = q
-	n.add_child(p)
-	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.78, 0.42)
-	l.omni_range = 60.0
-	l.position = ALONG * 7.0 + Vector3(0, 6, 0)  # behind whoever stands in the light
-	l.light_energy = 0.0
-	n.add_child(l)
-	l.create_tween().tween_property(l, "light_energy", 7.0, 2.4)
 	return n

@@ -7,7 +7,8 @@ extends Node3D
 const RUN_SPEED := 8.0
 const WALK_SPEED := 2.0
 const LOOPS := ["idle", "aim_hold", "air", "stun", "walk_f", "walk_b", "walk_l", "walk_r", "run_f", "run_b", "run_l", "run_r"]
-## What people without a weapon do with their hands, over the clips below (tools/characters/story_clips.py).
+## What people do with their hands when they speak (tools/characters/story_clips.py). Those with a weapon
+## borrow it (manners.res) for the right hand; only to fold them do they put the bow away.
 const MANNERS := ["talk", "bless", "raise", "fold"]
 ## Whose bow, arrows and chariot serve someone who has none of their own.
 const LENDS := {"abhimanyu": "arjuna"}
@@ -33,6 +34,7 @@ var _gesture_hold := 0.0
 var _busy := 0.0  # rolling
 var manner := ""  # one of MANNERS
 var _manners := {}  # name -> how far it is blended in
+var lends_manners := false  # set before setup() where people speak
 
 
 ## Returns false when the hero model is missing so callers can fall back.
@@ -60,11 +62,14 @@ func setup(hero: String) -> bool:
 	for a in LOOPS + MANNERS + ["sit"]:
 		if player.has_animation(a):
 			player.get_animation(a).loop_mode = Animation.LOOP_LINEAR
+	var armed := not player.has_animation("talk")
+	if armed and lends_manners:
+		player.add_animation_library("m", load("res://assets/models/manners.res"))
 	_build_tree(inst)
 	pose = HeroPoseModifier.new()
 	skeleton.add_child(pose)
 	pose.setup(skeleton)
-	if player.has_animation("talk"):
+	if not armed:
 		return true  # comes without a weapon
 	hero = LENDS.get(hero, hero)
 	bow = HeroBow.new()
@@ -96,14 +101,14 @@ func _anim(anim_name: String) -> AnimationNodeAnimation:
 	return a
 
 
-func _filter(node: AnimationNode) -> void:
+func _filter(node: AnimationNode, bow_free := false) -> void:
 	node.filter_enabled = true
 	var ref := player.get_animation("idle")
 	for t in ref.get_track_count():
 		var p := ref.track_get_path(t)
 		var bone := str(p.get_concatenated_subnames())
 		for u in UPPER:
-			if bone.begins_with(u):
+			if bone.begins_with(u) and not (bow_free and bone.ends_with(".L")):
 				node.set_filter_path(p, true)
 
 
@@ -135,16 +140,6 @@ func _build_tree(inst: Node) -> void:
 	bt.connect_node("air", 0, "loco_speed")
 	bt.connect_node("air", 1, "air_anim")
 	var last := "air"
-	for m: String in MANNERS:
-		if player.has_animation(m):
-			var over := AnimationNodeBlend2.new()
-			_filter(over)
-			bt.add_node(m + "_anim", _anim(m))
-			bt.add_node(m, over)
-			bt.connect_node(m, 0, last)
-			bt.connect_node(m, 1, m + "_anim")
-			last = m
-			_manners[m] = 0.0
 	# Aim layer: the draw clip is scrubbed by the actual draw ratio.
 	bt.add_node("draw_anim", _anim("draw"))
 	bt.add_node("draw_seek", AnimationNodeTimeSeek.new())
@@ -177,7 +172,19 @@ func _build_tree(inst: Node) -> void:
 		var nm: String = poses[i + 1]
 		bt.add_node(nm + "_anim", _anim(nm))
 		bt.connect_node("state", i + 1, nm + "_anim")
-	bt.connect_node("output", 0, "state")
+	last = "state"
+	for m: String in MANNERS:
+		var clip := m if player.has_animation(m) else "m/" + m
+		if player.has_animation(clip):
+			var over := AnimationNodeBlend2.new()
+			_filter(over, clip != m and m != "fold")
+			bt.add_node(m + "_anim", _anim(clip))
+			bt.add_node(m, over)
+			bt.connect_node(m, 0, last)
+			bt.connect_node(m, 1, m + "_anim")
+			last = m
+			_manners[m] = 0.0
+	bt.connect_node("output", 0, last)
 	tree = AnimationTree.new()
 	tree.tree_root = bt
 	inst.add_child(tree)
@@ -279,8 +286,11 @@ func update_state(delta: float, local_velocity: Vector3, grounded: bool, drawing
 	_air = move_toward(_air, 0.0 if grounded else 1.0, delta * 7.0)
 	tree.set("parameters/air/blend_amount", _air)
 	for k: String in _manners:
-		_manners[k] = move_toward(_manners[k], 1.0 if manner == k else 0.0, delta * 1.9)
+		var able := _state == "alive" or _state == "stun"
+		_manners[k] = move_toward(_manners[k], 1.0 if manner == k and able and not drawing else 0.0, delta * 1.9)
 		tree.set("parameters/%s/blend_amount" % k, smoothstep(0.0, 1.0, _manners[k]))
+	if bow and _manners.has("fold"):
+		bow.visible = _manners["fold"] < 0.25
 	_aim = move_toward(_aim, 1.0 if drawing else 0.0, delta * (9.0 if drawing else 4.5))
 	_draw = lerpf(_draw, draw_ratio if drawing else 0.0, 1.0 - exp(-22.0 * delta))
 	tree.set("parameters/aim/blend_amount", smoothstep(0.0, 1.0, _aim))
@@ -295,7 +305,7 @@ func update_state(delta: float, local_velocity: Vector3, grounded: bool, drawing
 	pose.arrow_in_hand = rp > 0.36
 	pose.aim_dir = aim_dir_world
 	pose.look_dir = look_world
-	pose.look_weight = move_toward(pose.look_weight, 0.85 if _state == "alive" else 0.0, delta * 4.0)
+	pose.look_weight = move_toward(pose.look_weight, 0.85 if _state == "alive" or manner == "fold" else 0.0, delta * 4.0)
 	_flash = maxf(0.0, _flash - delta * 6.0)
 	for k in HeroMaterials.FLASHING:
 		(materials[k] as StandardMaterial3D).emission_energy_multiplier = _flash * 0.6
