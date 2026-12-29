@@ -853,7 +853,7 @@ func _cut(shot: String, about: String) -> void:
 	_frozen.clear()
 	for id: String in _actors:
 		var a: Dictionary = _actors[id]
-		if id == "arjuna" and about == id and _aboard(id) and _place == "field" and not _team["riding"] and a["draw"] < 0.0 and _speaks_only(id):
+		if id == "arjuna" and about == id and _aboard(id) and _place == "field" and not _team["riding"] and (a["draw"] < 0.0 or a.has("busy")) and _speaks_only(id):
 			# He speaks over the rail, half towards us: from the side nobody would see his lips.
 			a["face"] = a["rig"].position + _team["c"].transform.basis.z.rotated(Vector3.UP, float(_team["right"]) * 0.85) * 6.0
 		var to: Vector3 = a["face"] - a["rig"].position
