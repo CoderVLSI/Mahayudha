@@ -284,6 +284,8 @@ func story() -> void:
 					var talker: HeroRig = s._actors[by]["rig"]
 					if talker.face == null or talker.voice == null and not talker.babbling and not s._words.visible_ratio >= 1.0:
 						fault.append("line %d, the lips of %s are still" % [i, by])
+				if s._shot in s.FACES_SEEN and s._in_the_way() != "":
+					fault.append("line %d, a chariot hides %s in %s" % [i, s._subject, s._shot])
 				for id: String in s._actors:  # nobody's body in the lens
 					if s._actors[id]["rig"].visible and eye.distance_to(s._actors[id]["rig"].position + Vector3(0, 1.3, 0)) < 0.6:
 						fault.append("line %d, camera inside %s" % [i, id])

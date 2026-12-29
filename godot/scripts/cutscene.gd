@@ -301,6 +301,8 @@ func _get_on(up: bool) -> void:
 	var c: WarChariot = _team["c"]
 	c.speed = 0.0
 	c.transform = _team["at"]
+	if not up:  # parked behind those who got down
+		c.position += WarField.BLUE * 4.5
 	c.holder = null
 	for id: String in ["arjuna", "krishna"]:
 		if not _actors.has(id):
@@ -862,6 +864,37 @@ func _cut(shot: String, about: String) -> void:
 			_frozen[id]["f"] = c.transform.basis.z.rotated(Vector3.UP, float(_team["right"]) * (1.12 if id == "arjuna" else 1.10))
 		if a["rig"]._state != "sit" and _here(id):
 			a["rig"].rotation.y = lerp_angle(a["rig"].rotation.y, atan2(-to.x, -to.z), 0.75)  # the cut hides the turn
+	if shot in FACES_SEEN:
+		for other: Array in [[shot, _side], [shot, -_side], ["close", 1.0], ["close", -1.0], ["face", 1.0], ["face", -1.0]]:
+			_shot = other[0]
+			_side = other[1]
+			if _in_the_way() == "":
+				return
+		_shot = shot
+
+
+const FACES_SEEN := ["face", "close", "over", "low", "medium"]
+
+
+## The chariot that stands between the lens and the one it films, if any.
+func _in_the_way() -> String:
+	if _place != "field" or _aboard(_subject):
+		return ""
+	var v := _frame()
+	var eye: Vector3 = v[0]
+	var them: Vector3 = _frozen[_subject]["p"] + Vector3(0, float(_actors[_subject]["now"]) - 0.1, 0)
+	var carts: Array = _chariots.values()
+	if _team.get("on", false):
+		carts.append(_team["c"])
+	for c: Node3D in carts:
+		if not is_instance_valid(c) or not c.visible:
+			continue
+		var back := c.global_transform.affine_inverse()
+		for k in 9:
+			var q := back * eye.lerp(them, k * 0.1)
+			if absf(q.x) < 1.35 and q.z > -1.6 and q.z < 4.4 and q.y < 2.3:
+				return String(c.name)
+	return ""
 
 
 ## No arrow, no astra in this line: then he may turn from his foe.
@@ -1224,8 +1257,10 @@ func _drive(id: String, delta: float) -> void:
 	# The camera follows a head that sinks or falls.
 	var crown: float = rig.bone_position("head").y - rig.global_position.y + 0.10
 	if not a.has("tall"):
-		a["tall"] = crown
-		a["now"] = crown
+		var bones: Skeleton3D = rig.skeleton  # as he is made, however he sits or stoops at this moment
+		var top := bones.global_transform * bones.get_bone_global_rest(bones.find_bone("head")).origin
+		a["tall"] = top.y - rig.global_position.y + 0.10
+		a["now"] = crown if rig._state in ["stun", "death", "sit"] else a["tall"]
 	var down: bool = rig._state in ["stun", "death", "sit"]
 	a["now"] = lerpf(a["now"], crown if down else float(a["tall"]), 1.0 - exp(-4.0 * delta))
 	if a["mace"]:
