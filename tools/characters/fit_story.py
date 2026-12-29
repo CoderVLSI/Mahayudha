@@ -18,13 +18,19 @@ from fit_warriors import arc, smooth, strap
 from glbio import Writer, acc, joints, load
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")); MODELS = f"{ROOT}/godot/assets/models"
-PEOPLE = {"krishna": {}, "abhimanyu": {"quiver": True}, "yudhishthira": {"beard": .93}, "nakula": {}, "sahadeva": {"beard": .42}, "iravan": {}, "uttara": {}, "yuyutsu": {"beard": .80}, "chekitana": {}, "dhritarashtra": {}, "sanjaya": {}}
+PEOPLE = {"krishna": {}, "abhimanyu": {"quiver": True}, "yudhishthira": {"beard": .93}, "nakula": {}, "sahadeva": {"beard": .42}, "iravan": {}, "uttara": {}, "yuyutsu": {"beard": .80}, "chekitana": {}, "dhritarashtra": {}, "sanjaya": {},
+          **{k: {} for k in ("dhrishtadyumna", "dushasana", "jayadratha", "shalya", "bhima", "ghatotkacha", "satyaki", "shikhandi", "duryodhana", "shakuni", "vikarna", "bhagadatta", "drupada", "virata", "kritavarma",
+                             "bhurishravas", "bahlika", "susharma", "alambusha", "prativindhya", "sutasoma", "shrutakarma", "shatanika", "shrutasena")}}
 SKIN = ("skin", "Kshatriya", "Complexion")
-CLOAK = ("Cape", "Uttariya", "Ocean mantle", "Angavastram")  # hang from the shoulders; below the waist they swing with the rear sash
+CLOAK = ("Cape", "Uttariya", "Ocean mantle", "Angavastram", "Split mantle", "Kuru mantle", "Mantle")  # hang from the shoulders; below the waist they swing with the rear sash
 LIPS = {"krishna": (.30, .085, .13), "abhimanyu": (.36, .105, .068), "yudhishthira": (.27, .075, .055), "nakula": (.37, .10, .068), "sahadeva": (.30, .085, .058), "iravan": (.36, .105, .070), "uttara": (.36, .105, .068), "yuyutsu": (.26, .075, .052), "chekitana": (.29, .082, .056), "dhritarashtra": (.23, .085, .075), "sanjaya": (.27, .085, .060)}  # linear RGB
 TARGET = {"Body": 34000, "Gaze": 3600}  # triangles; anything else keeps SHARE of itself
 SHARE = .30
-ARMOUR = ("Cuirass", "Dharma", "Dhoti", "Pitambara", "Silk", "Ivory dhoti", "Pauldrons", "Kamarband", "Belt", "Rajata", "Sun guards", "Cape", "Kavacha", "Shoulder plates", "Ocean mantle", "Royal tunic", "Bell sleeve", "Ochre tunic", "Tunic sleeves")  # skin right under these goes
+ARMOUR = ("Cuirass", "Dharma", "Dhoti", "Pitambara", "Silk", "Ivory dhoti", "Pauldrons", "Kamarband", "Belt", "Rajata", "Sun guards", "Cape", "Kavacha", "Shoulder plates", "Ocean mantle", "Royal tunic", "Bell sleeve", "Ochre tunic", "Tunic sleeves", "Oxblood dhoti", "Scale armor", "Sindh scale", "Royal guard", "Pleated silk", "Greaves", "Sindhu boots", "Madra", "Winged pauldron", "Skandha", "Vambraces", "Sapphire armor", "Golden waist", "Sun belt", "Mantle", "Uttariya")  # skin right under these goes
+
+
+PLATES = ("Shoulder plates", "Pauldrons", "Skandha", "Winged pauldron")
+NOT_WORN = ("Vrikodara",)  # Bhima's mace is a model of its own: mace_standins.py
 
 
 def bone_map():
@@ -39,9 +45,12 @@ def bone_map():
 def srgb(c): c = np.clip(c, 0, 1); return np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
 
 
+WIDTH = {}  # who: what turns the person's breadth and depth into the shared body's
+
+
 def repaint(who, P, N, C):
     """The originals have the lip colour a centimetre too high and hard-edged beards. Positions are metres on the shared face."""
-    x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; front = (z < -.02) & (y > 1.57) & (y < 1.80); C = C.copy()
+    P = P * WIDTH[who]; x, y, z = np.abs(P[:, 0]), P[:, 1], P[:, 2]; front = (z < -.02) & (y > 1.57) & (y < 1.80); C = C.copy()
     ref = front & (x < .022) & (y > 1.742) & (y < 1.758); skin = np.median(C[ref], 0); m = (smooth(.052, .040, x) * smooth(1.618, 1.630, y) * smooth(1.690, 1.680, y) * front)[:, None]
     beard = PEOPLE[who].get("beard", 0)
     if beard: m = np.maximum(m, (smooth(1.56, 1.585, y) * smooth(1.725, 1.70, y) * (y > 1.55) * (z < .03))[:, None])
@@ -51,7 +60,7 @@ def repaint(who, P, N, C):
         b = smooth(line + .006, line - .005, y) * smooth(1.572, 1.604, y - .25 * np.clip(-z - .06, 0, 1) * 0) * (z < .035); b = np.maximum(b, goatee) * beard
         lip = smooth(1.664, 1.661, y) * smooth(.030, .026, x) * smooth(1.6385, 1.6405, y) * (z < -.05); b = b * (1 - lip); C = C * (1 - b[:, None]) + np.array(PEOPLE[who].get("hair", [.022, .013, .010])) * b[:, None]
     w = .0245; up = 1.6487 + .0102 * np.sqrt(np.clip(1 - (x / w) ** 2, 0, 1)) - .0016 * np.exp(-(x / .004) ** 2); lo = 1.6487 - .0098 * np.sqrt(np.clip(1 - (x / (w * .92)) ** 2, 0, 1))
-    k = smooth(up + .0016, up - .0010, y) * smooth(lo - .0018, lo + .0012, y) * smooth(w + .001, w - .003, x) * front; tint = np.array(LIPS[who]) * (1 - .12 * smooth(1.6487, 1.652, y))[:, None]; k = (k * .85)[:, None]
+    k = smooth(up + .0016, up - .0010, y) * smooth(lo - .0018, lo + .0012, y) * smooth(w + .001, w - .003, x) * front; tint = np.array(LIPS.get(who, skin * [.88, .50, .46])) * (1 - .12 * smooth(1.6487, 1.652, y))[:, None]; k = (k * .85)[:, None]
     return C * (1 - k) + tint * k
 
 
@@ -59,7 +68,7 @@ def gather(j, B, who=""):
     """One entry per object: position, normal, linear colour, (metallic, roughness), joints, weights, triangles, is skin."""
     out = []
     for n in j["nodes"]:
-        if "mesh" not in n: continue
+        if "mesh" not in n or n["name"].startswith(NOT_WORN): continue
         parts = []; base = 0
         for p in j["meshes"][n["mesh"]]["primitives"]:
             m = j["materials"][p["material"]]; r = m["pbrMetallicRoughness"]; a = p["attributes"]; P, N = (acc(j, B, a[k]).astype(float) for k in ("POSITION", "NORMAL")); C = np.ones((len(P), 3))
@@ -118,8 +127,16 @@ def fit(P, N, X, bones, S, D):
 
 
 def build(who, pack, out):
-    j, B = load(f"{pack}/{PEOPLE[who].get('from', who)}.glb"); src = joints(j, B); sn = [j["nodes"][n]["name"] for n in j["skins"][0]["joints"]]; dj, dB = load(f"{MODELS}/arjuna.glb"); bind = joints(dj, dB); bones = [dj["nodes"][n]["name"] for n in dj["skins"][0]["joints"]]; bi = {b: i for i, b in enumerate(bones)}
-    D = {b: m[:3, 3] for b, m in bind.items()}; mp = bone_map(); S = {}
+    j, B = load(f"{pack}/{PEOPLE[who].get('from', who)}.glb"); src = joints(j, B); sn = [j["nodes"][n]["name"] for n in j["skins"][0]["joints"]]; dj, dB = load(f"{MODELS}/arjuna.glb"); bind = joints(dj, dB); rest = {b: m[0, 3] for b, m in bind.items()}; bones = [dj["nodes"][n]["name"] for n in dj["skins"][0]["joints"]]; bi = {b: i for i, b in enumerate(bones)}
+    # one body, stretched for each person: bring all to one height, keep the breadth, and give the skeleton the same shoulders and hips
+    tall = 1.724 / src["eye.L"][1, 3]; wide = abs(src["upperarm01.L"][0, 3]) * tall / .198; WIDTH[who] = np.array([1 / wide, 1, .116 / abs(src["eye.L"][2, 3] * tall)])
+    for m in src.values(): m[:3, 3] *= tall
+    par = {dj["nodes"][c]["name"]: n["name"] for n in dj["nodes"] for c in n.get("children", [])}
+    for b, m in bind.items():
+        up = b
+        while up in par and not up.startswith(("upperarm", "thigh")): up = par[up]
+        if up.startswith(("upperarm", "thigh")): m[0, 3] += rest[up] * (wide - 1)
+    print(who, "height x", round(1 / tall, 3), "breadth x", round(wide, 3)); D = {b: m[:3, 3] for b, m in bind.items()}; mp = bone_map(); S = {}
     for s in sn:
         t = mp.get(s, "torso"); S.setdefault(t, src[s][:3, 3])
     S["hips"] = (src["upperleg01.L"][:3, 3] + src["upperleg01.R"][:3, 3]) / 2; S["spine3"] = src["spine01"][:3, 3]; DD = {**D, "hips": (D["thigh.L"] + D["thigh.R"]) / 2}
@@ -127,7 +144,9 @@ def build(who, pack, out):
         for s in "LR": S[f"{k}.{s}"] = src[{"upperarm": "upperarm01", "forearm": "lowerarm01", "thigh": "upperleg01", "shin": "lowerleg01"}[k] + "." + s][:3, 3]
     for s in "LR": S[f"hand.{s}"] = src[f"wrist.{s}"][:3, 3]; S[f"clavicle.{s}"] = src[f"clavicle.{s}"][:3, 3]
     S["neck"] = src["neck01"][:3, 3]; S["head"] = src["head"][:3, 3]
-    objs = gather(j, B, who); full = sum(len(o[7]) for o in objs); body = next(o for o in objs if o[0] == "Body"); body[3] = repaint(who, body[1], body[2], body[3]) * PEOPLE[who].get("tint", 1)
+    objs = gather(j, B, who)
+    for o in objs: o[1] = o[1] * tall
+    full = sum(len(o[7]) for o in objs); body = next(o for o in objs if o[0] == "Body"); body[3] = repaint(who, body[1], body[2], body[3]) * PEOPLE[who].get("tint", 1)
     vis = seen(objs); groups = {True: [], False: []}; hidden = 0; TORSO = []
     for o, v in zip(objs, vis):
         name, P, N, C, MR, J, W, I, skin = o; hidden += int((~v).sum()); I = I[v]; X = np.zeros((len(P), len(bones))); tor = np.zeros(len(P))
@@ -142,9 +161,8 @@ def build(who, pack, out):
         cloth = np.zeros(len(P))
         if name in CLOAK: cloth = smooth(1.18, .98, y) * (z > -.02); w = 1 - cloth; X *= w[:, None]; tor *= w; tor += cloth
         elif name != "Body": cloth = smooth(.87, .79, y) * smooth(.17, .13, np.abs(x)) * (tor > .6) * (z < 0)  # panels hanging at the waist
-        if name == "Shoulder plates":  # hard: each turns as one piece, half with the arm, or lowered arms crush it
-            for s in "LR": q = np.sign(x) == np.sign(D[f"upperarm.{s}"][0]); X[q] = 0; X[q, bi[f"upperarm.{s}"]] = X[q, bi[f"clavicle.{s}"]] = .5
-            tor[:] = 0
+        if name.startswith(PLATES):  # hard: each turns as one piece, half with the arm, or lowered arms crush it
+            for s in "LR": q = (np.sign(x) == np.sign(D[f"upperarm.{s}"][0])) & (y > 1.26); tor[q] = 0; X[q] = 0; X[q, bi[f"upperarm.{s}"]] = X[q, bi[f"clavicle.{s}"]] = .5
         ly = [D[b][1] for b in ("spine1", "spine2", "spine3")]; t = [smooth(q - .055, q + .055, y) for q in ly]; f = tor * (1 - cloth)
         for b, q in zip(("hips", "spine1", "spine2", "spine3"), (1 - t[0], t[0] * (1 - t[1]), t[1] * (1 - t[2]), t[2])): X[:, bi[b]] += f * q
         for ch, side in (("sash", z < 0), ("kacha", z >= 0)):
@@ -154,12 +172,14 @@ def build(who, pack, out):
             far = X[:, [i for b, i in bi.items() if b.startswith(("hand", "finger", "foot", "toe", "head"))]].sum(1) < .5; I = I[covered(objs, o, ARMOUR, far & (y < 1.56), 4, X[:, [bi["upperarm.L"], bi["upperarm.R"]]].sum(1) > .3)[v]]; P = o[1]; o[4] = MR = np.tile([0, .54], (len(P), 1))  # the face keeps nearly everything; below the neck it is mostly under cloth
             c = P[I].mean(1); face = (c[:, 1] > 1.585) & (c[:, 2] < .0); hand = X[I][:, :, [i for b, i in bi.items() if b.startswith(("hand", "finger"))]].sum(2).mean(1) > .5; rest = ~face & ~hand; I = np.concatenate([thin(o, I[face], min(face.sum(), 17000)), thin(o, I[hand], 9000), thin(o, I[rest], TARGET["Body"] - 26000)])
         else:
-            if name in ("Pitambara", "Ivory dhoti"): I = I[covered(objs, o, ("Kamarband", "Ochre tunic", "Royal tunic"), y > .5, 3, sink=.016)[v]]; P = o[1]
+            if name.startswith(("Pitambara", "Ivory dhoti", "Dhoti", "Oxblood dhoti")): I = I[covered(objs, o, ("Kamarband", "Ochre tunic", "Royal tunic", "Belt", "Sun belt", "Cuirass"), y > .5, 3, sink=.016)[v]]; P = o[1]
             I = thin(o, I, TARGET.get(name, max(1500, (.42 if name.startswith("Vana") else SHARE) * len(I))))
         u, r = np.unique(I, return_inverse=True); r = r.reshape(-1, 3); X = X[u]; J4 = np.argsort(-X, 1)[:, :4]; W4 = np.take_along_axis(X, J4, 1); W4 /= W4.sum(1, keepdims=True); X = np.zeros_like(X); np.put_along_axis(X, J4, W4, 1); Q, M = fit(P[u], N[u], X, bones, S, DD)
         groups[name == "Body"].append((Q, M, srgb(C[u]), MR[u], J4, W4, r)); k = X[:, [bi[b] for b in ("hips", "spine1", "spine2", "spine3")]].sum(1) > .85
         if name not in CLOAK and not name.startswith("Vana"): TORSO.append((Q[k], J4[k], W4[k]))
-    w = Writer(); g = w.j; g["nodes"] = copy.deepcopy(dj["nodes"]); g["scene"] = dj["scene"]; g["scenes"] = dj["scenes"]; g["skins"] = copy.deepcopy(dj["skins"]); g["skins"][0]["inverseBindMatrices"] = w.add(acc(dj, dB, dj["skins"][0]["inverseBindMatrices"]), "MAT4"); cp = {}
+    w = Writer(); g = w.j; g["nodes"] = copy.deepcopy(dj["nodes"]); g["scene"] = dj["scene"]; g["scenes"] = dj["scenes"]; g["skins"] = copy.deepcopy(dj["skins"]); g["skins"][0]["inverseBindMatrices"] = w.add(np.stack([np.linalg.inv(bind[b]).T for b in bones]).reshape(-1, *acc(dj, dB, dj["skins"][0]["inverseBindMatrices"]).shape[1:]).astype(np.float32), "MAT4")
+    for n in g["nodes"]:
+        if n["name"] in bind and par.get(n["name"]) in bind: n["translation"] = [float(q) for q in (np.linalg.inv(bind[par[n["name"]]]) @ bind[n["name"]])[:3, 3] * 1]; cp = {}
     for n in g["nodes"]:
         if n["name"] == "arjuna": n["name"] = who
     def copy_acc(i):

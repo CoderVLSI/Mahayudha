@@ -24,7 +24,18 @@ const NAMES := {
 	"ashwatthama": "Ashwatthama", "bhima": "Bhima", "duryodhana": "Duryodhana", "nakula": "Nakula", "sahadeva": "Sahadeva",
 	"dhritarashtra": "Dhritarashtra", "draupadi": "Draupadi", "kunti": "Kunti", "gandhari": "Gandhari",
 	"iravan": "Iravan", "uttara": "Uttara", "yuyutsu": "Yuyutsu", "chekitana": "Chekitana",
+	"dhrishtadyumna": "Dhrishtadyumna", "dushasana": "Dushasana", "jayadratha": "Jayadratha", "shalya": "Shalya", "ghatotkacha": "Ghatotkacha", "satyaki": "Satyaki",
+	"shikhandi": "Shikhandi", "shakuni": "Shakuni", "vikarna": "Vikarna", "bhagadatta": "Bhagadatta", "drupada": "Drupada", "virata": "Virata", "kritavarma": "Kritavarma",
+	"bhurishravas": "Bhurishravas", "bahlika": "Bahlika", "susharma": "Susharma", "alambusha": "Alambusha", "prativindhya": "Prativindhya", "sutasoma": "Sutasoma",
+	"shrutakarma": "Shrutakarma", "shatanika": "Shatanika", "shrutasena": "Shrutasena",
 }
+
+## They step into a scene for the lines that name them, and are gone again after.
+const PASSING := ["iravan", "uttara", "yuyutsu", "chekitana", "dhrishtadyumna", "dushasana", "jayadratha", "shalya", "ghatotkacha", "satyaki", "shikhandi", "shakuni", "vikarna",
+	"bhagadatta", "drupada", "virata", "kritavarma", "bhurishravas", "bahlika", "susharma", "alambusha", "prativindhya", "sutasoma", "shrutakarma", "shatanika", "shrutasena"]
+
+## Those who are not of a common man's size.
+const SIZES := {"ghatotkacha": 1.18, "alambusha": 1.14, "duryodhana": 1.05, "bhima": 1.06, "bhagadatta": 1.04, "dushasana": 1.03, "bahlika": 0.96, "shatanika": 0.96, "shrutasena": 0.95}
 
 ## They are in the palace, far from the war: on the field Sanjaya is only a voice.
 const PALACE := ["sanjaya", "dhritarashtra"]
@@ -64,6 +75,14 @@ const SPOKEN := {
 	"11.8": "You cannot see me with these eyes of yours. I give you a divine eye. Now look upon my power.",
 	"11.16": "I see you everywhere, endless in form: so many arms, so many mouths and eyes! I find no end to you, no middle, no beginning, Vishveshvara, whose body is the universe.",
 	"11.19": "Without beginning, without end, your arms past counting, the sun and the moon your eyes, your mouth a blazing fire. You scorch the whole universe with your light.",
+	"11.24": "You touch the sky, blazing in every colour, your mouths wide open, your great eyes burning! My heart shakes within me, Vishnu. I can find no courage, and no peace.",
+	"11.25": "Your mouths, terrible with tusks, like the fire at the end of time! I no longer know which way is which. Where can I hide? Have mercy, Lord of gods, home of the world!",
+	"11.26": "All the sons of Dhritarashtra, and the crowds of kings! Bhishma, and Drona, and Karna! And our own greatest warriors with them...",
+	"11.27": "They are rushing into your mouths, your terrible mouths! I see some caught between the teeth, their heads crushed to dust!",
+	"11.29": "As moths fly into a blazing fire, faster and faster, to their death, so all these people rush into your mouths, to be destroyed.",
+	"11.30": "You lick up all the worlds, and swallow them on every side with your mouths of flame. Your terrible light fills the universe, Vishnu, and burns it!",
+	"11.35": "Hearing this, Arjuna, who wears the crown, trembled. He joined his hands, and bowed, and bowed again, and spoke to Krishna, stammering, in terror.",
+	"11.45": "I have seen what no one ever saw before, and I am glad. But my mind shakes with fear. Show me the other form, O God. Have mercy.",
 	"11.28": "As the many currents of rivers rush to the ocean, so these heroes of the world of men are rushing into your burning mouths.",
 	"11.31": "Tell me who you are, in this terrible form. I bow to you, best of gods. Have mercy! I want to know you, who were there at the beginning.",
 	"11.41": "I took you for my friend. I called out: Hey Krishna! Hey Yadava! Hey, my friend! I did not know your greatness. I spoke in carelessness, or in love.",
@@ -87,7 +106,7 @@ const DAYS: Array[Dictionary] = [
 			["sanjaya", "Before the first arrow, Yudhishthira put down his weapons and walked alone into our ranks. He touched the feet of Bhishma, of Drona and of Kripa, and asked their leave to fight them. They blessed him.", "shot:two@yudhishthira to:bhishmacharya go:yudhishthira:4.4 fold:yudhishthira light:morning"],
 			["yudhishthira", "Whoever will stand with us, let him come over now. I will take him as my own.", "shot:low@yudhishthira to:yuyutsu raise:yudhishthira"],
 			["yuyutsu", "I am Dhritarashtra's son. But my brothers are wrong, and I will fight for what is right.", "shot:close@yuyutsu go:yuyutsu:3.0 cheer"],
-			["arjuna", "Achyuta, drive my chariot between the two armies. Let me see who has come to die here.", "shot:over@arjuna to:krishna leave:yudhishthira leave:yuyutsu"],
+			["arjuna", "Achyuta, drive my chariot between the two armies. Let me see who has come to die here.", "shot:over@arjuna to:krishna leave:yudhishthira"],
 			["sanjaya", "He looked, and saw grandfathers, teachers, uncles, brothers, sons and friends, on both sides.", "shot:red"],
 			["arjuna", "My limbs fail. My mouth is dry. Gandiva slips from my hand.", "shot:close@arjuna to:krishna kneel:arjuna"],
 			["@", "1.32", "shot:low@arjuna to:krishna"],
@@ -102,13 +121,21 @@ const DAYS: Array[Dictionary] = [
 			["@", "11.12", "place:cosmos shot:form_back@arjuna light:morning rise:arjuna"],
 			["@", "11.16", "shot:form_rise@arjuna"],
 			["@", "11.19", "shot:form_face@arjuna kneel:arjuna"],
-			["@", "11.28", "shot:form_river@arjuna devour"],
-			["@", "11.31", "shot:form_arjuna@arjuna fold:arjuna"],
-			["@", "11.32", "shot:form_wide@arjuna fold:arjuna thunder quake"],
-			["@", "11.33", "shot:form_hands@arjuna fold:arjuna"],
-			["@", "11.41", "shot:form_side@arjuna fold:arjuna"],
+			["@", "11.24", "shot:form_wrath@arjuna wrath roar rise:arjuna bless:arjuna go:arjuna:-1.3 tremble:arjuna:0.7 heart"],
+			["@", "11.25", "shot:form_fear@arjuna bless:arjuna tremble:arjuna:1.0"],
+			["@", "11.26", "shot:form_heroes@arjuna devour heroes"],
+			["@", "11.27", "shot:form_jaws@arjuna quake"],
+			["@", "11.28", "shot:form_river@arjuna"],
+			["@", "11.29", "shot:form_throat@arjuna"],
+			["@", "11.30", "shot:form_time@arjuna roar"],
+			["@", "11.31", "shot:form_arjuna@arjuna kneel:arjuna fold:arjuna tremble:arjuna:1.2"],
+			["@", "11.32", "shot:form_wrath@arjuna fold:arjuna thunder quake"],
+			["@", "11.33", "shot:form_jaws@arjuna fold:arjuna"],
+			["@", "11.35", "shot:form_side@arjuna fold:arjuna"],
+			["@", "11.41", "shot:form_fear@arjuna fold:arjuna"],
 			["@", "11.42", "shot:form_arjuna@arjuna fold:arjuna"],
-			["@", "11.46", "shot:form_face@arjuna fold:arjuna"],
+			["@", "11.45", "shot:form_time@arjuna fold:arjuna"],
+			["@", "11.46", "shot:form_fear@arjuna fold:arjuna tremble:arjuna:0.8"],
 			["@", "11.51", "place:field shot:over@arjuna to:krishna fold:arjuna"],
 			["@", "18.66", "shot:close@krishna to:arjuna bless:krishna"],
 			["@", "18.73", "shot:close@arjuna to:krishna rise:arjuna"],
@@ -120,7 +147,7 @@ const DAYS: Array[Dictionary] = [
 		}],
 		"after": [
 			["bhishmacharya", "Child, I taught you to walk. It is good to see how well you stand.", "shot:close@bhishmacharya rise:bhishmacharya"],
-			["sanjaya", "But the first day was Bhishma's. Young Uttara, prince of Virata, rode an elephant at King Shalya, and Shalya's spear went through his armour.", "shot:low@uttara light:dusk fall:uttara thunder"],
+			["sanjaya", "But the first day was Bhishma's. Young Uttara, prince of Virata, rode an elephant at King Shalya, and Shalya's spear went through his armour.", "shot:two@uttara to:shalya light:dusk fall:uttara thunder"],
 			["sanjaya", "His brother Shveta fell to Bhishma. The Pandavas went to their tents in grief.", "shot:field"],
 		],
 	},
@@ -180,7 +207,7 @@ const DAYS: Array[Dictionary] = [
 			["sanjaya", "Eight of your sons died by Bhima's hand that day, O King.", "shot:back@bhima"],
 			["yudhishthira", "Come here, brother. Tonight the whole camp is saying your name.", "shot:medium@yudhishthira to:bhima"],
 			["nakula", "Eight in one day! Leave some of the war for us.", "shot:close@nakula to:bhima"],
-			["sanjaya", "At dusk Ghatotkacha, Bhima's giant son, filled the field with illusions, and Bhishma called our army back to camp.", "shot:field light:night"],
+			["sanjaya", "At dusk Ghatotkacha, Bhima's giant son, filled the field with illusions, and Bhishma called our army back to camp.", "shot:low@ghatotkacha light:night raise:ghatotkacha thunder"],
 		],
 	},
 	{
@@ -207,7 +234,7 @@ const DAYS: Array[Dictionary] = [
 		"about": "Bhima leaves his chariot and walks into the enemy army on foot, looking for the sons of Dhritarashtra.",
 		"before": [
 			["bhima", "Hold the horses here, charioteer. I will be back when I have finished.", "shot:medium@bhima"],
-			["sanjaya", "He went in on foot with his mace, and our army closed behind him. Dhrishtadyumna found his chariot empty, and wept, and followed the path of broken elephants to find him.", "shot:walk@bhima go:bhima:3.2 cheer"],
+			["sanjaya", "He went in on foot with his mace, and our army closed behind him. Dhrishtadyumna found his chariot empty, and wept, and followed the path of broken elephants to find him.", "shot:walk@dhrishtadyumna go:dhrishtadyumna:3.2 go:bhima:3.2 cheer"],
 			["duryodhana", "He is one man, on foot! Must I do everything myself?", "shot:low@duryodhana to:bhima"],
 			["@", "6.5", "shot:back@bhima"],
 		],
@@ -237,7 +264,7 @@ const DAYS: Array[Dictionary] = [
 			"cues": [[0.66, "BHISHMA RAISES THE MOUNTAINS", "parvatastra"], [0.33, "BHISHMA CALLS THE FIRE", "agneyastra"]],
 		}],
 		"after": [
-			["sanjaya", "On that day Drona killed Shankha, the third son of Virata, before his father's eyes.", "shot:red light:dusk"],
+			["sanjaya", "On that day Drona killed Shankha, the third son of Virata, before his father's eyes.", "shot:close@virata light:dusk kneel:virata"],
 			["sanjaya", "At night, when the fighting was done, both camps lit lamps and listened to music, and for one hour no one spoke of war.", "shot:field light:night rise:bhishmacharya"],
 		],
 	},
@@ -247,7 +274,7 @@ const DAYS: Array[Dictionary] = [
 		"before": [
 			["sanjaya", "Iravan came with horses the colour of gold and the sea, and cut down the brothers of Shakuni.", "shot:low@iravan cheer"],
 			["iravan", "Tell my father I came when he called.", "shot:close@iravan"],
-			["sanjaya", "Then the demon Alambusha took the shape of an eagle, and killed him.", "shot:sky fall:iravan volley thunder"],
+			["sanjaya", "Then the demon Alambusha took the shape of an eagle, and killed him.", "shot:over@alambusha to:iravan raise:alambusha fall:iravan volley thunder"],
 			["arjuna", "Govinda, my son is dead, and I was not beside him. What have we won so far? What will any of us have won?", "shot:close@arjuna to:krishna kneel:arjuna"],
 			["@", "2.27", "shot:medium@krishna to:arjuna"],
 			["krishna", "Grieve tonight, Arjuna. Now Kripa is coming, and he will not wait.", "shot:over@krishna to:arjuna"],
@@ -291,7 +318,7 @@ const DAYS: Array[Dictionary] = [
 			["arjuna", "When I was small I climbed into his lap, covered in dust, and called him Father. He said: I am not your father, child, I am your father's father. How do I shoot at him, Janardana?", "shot:close@arjuna to:krishna music:sorrow"],
 			["krishna", "He has told you how. He is waiting for you to do it.", "shot:over@krishna to:arjuna"],
 			["@", "2.22", "shot:medium@krishna to:arjuna bless:krishna"],
-			["sanjaya", "Bhishma saw Shikhandi, and laughed, and would not shoot. But against Arjuna he still raised his bow.", "shot:low@bhishmacharya to:arjuna draw:bhishmacharya"],
+			["sanjaya", "Bhishma saw Shikhandi, and laughed, and would not shoot. But against Arjuna he still raised his bow.", "shot:low@shikhandi to:bhishmacharya draw:bhishmacharya"],
 			["@", "10.34", "shot:sun@bhishmacharya"],
 		],
 		"battles": [{
@@ -331,8 +358,8 @@ const DAYS: Array[Dictionary] = [
 		"title": "The Sworn Ones", "book": "Drona Parva", "verse": "12.15", "gift": "bhargavastra",
 		"about": "Warriors who have sworn to win or die draw Arjuna far from his brother. When he returns, Karna is waiting.",
 		"before": [
-			["sanjaya", "The princes of Trigarta gave away their goods, said farewell to their families before a sacred fire, and swore not to turn back from Arjuna alive. All morning he fought them in the south.", "shot:red light:morning cheer"],
-			["sanjaya", "Then he heard Bhagadatta's elephant. The old king threw the hook of Vishnu at Arjuna's heart, and Krishna stood up and took it on his own chest. There it became a garland of flowers.", "shot:low@krishna to:karna raise:krishna thunder"],
+			["sanjaya", "The princes of Trigarta gave away their goods, said farewell to their families before a sacred fire, and swore not to turn back from Arjuna alive. All morning he fought them in the south.", "shot:low@susharma to:arjuna light:morning cheer raise:susharma"],
+			["sanjaya", "Then he heard Bhagadatta's elephant. The old king threw the hook of Vishnu at Arjuna's heart, and Krishna stood up and took it on his own chest. There it became a garland of flowers.", "shot:over@bhagadatta to:krishna raise:krishna thunder"],
 			["arjuna", "You swore only to drive my horses, Varshneya. Why did you take what was meant for me?", "shot:over@arjuna to:krishna"],
 			["krishna", "Because it was mine, long ago, and it would not have known you. Look ahead. He is here.", "shot:close@krishna to:arjuna"],
 			["karna", "Enough of kings and elephants. Arjuna! You have been looking for me since the day of the tournament.", "shot:low@karna to:arjuna light:dusk"],
@@ -356,7 +383,7 @@ const DAYS: Array[Dictionary] = [
 			["sanjaya", "Drona set the army in a wheel, ring inside ring, each turning against the next. A man who went in would find no way back.", "place:wheel shot:wheel_top@abhimanyu"],
 			["yudhishthira", "Child, no one else here can break the wheel. Open it, and we will follow right behind you.", "place:field shot:over@yudhishthira to:abhimanyu"],
 			["abhimanyu", "I heard my father tell the way in, before I was born. My mother fell asleep before he told the way out. But I will open it for you.", "shot:close@abhimanyu to:yudhishthira"],
-			["sanjaya", "He broke the wheel, O King, laughing. And Jayadratha closed it behind him. For one day, by Shiva's gift, he could hold back all the Pandavas but Arjuna.", "shot:back@abhimanyu draw:abhimanyu volley cheer"],
+			["sanjaya", "He broke the wheel, O King, laughing. And Jayadratha closed it behind him. For one day, by Shiva's gift, he could hold back all the Pandavas but Arjuna.", "shot:low@jayadratha to:yudhishthira raise:jayadratha volley cheer"],
 			["sanjaya", "So the boy was alone.", "place:wheel shot:wheel_in@abhimanyu"],
 			["@", "13.27", "shot:wheel_top@abhimanyu"],
 		],
@@ -398,6 +425,8 @@ const DAYS: Array[Dictionary] = [
 			"hero": "arjuna", "foe": "karna", "goal": "Beat Karna before the sun sets", "rule": "sunset", "time": 170.0, "skill": 0.22, "hp": 0.95, "light": "dusk",
 			"lead": [
 				["sanjaya", "At noon the horses could go no further. Arjuna struck the earth with an arrow and a lake sprang up, and Krishna washed and watered the horses in the middle of the battle, smiling.", "shot:chariot@arjuna light:noon"],
+				["sanjaya", "Vikarna fell to Bhima that afternoon, the only one of your sons who had spoken up for Draupadi in the hall. Bhima wept for him.", "shot:close@vikarna light:dusk"],
+				["sanjaya", "Bhurishravas had thrown Satyaki down and lifted his sword. Arjuna, from far away, cut off the arm that held it. No law of war allowed it.", "shot:two@bhurishravas to:satyaki raise:bhurishravas kneel:satyaki"],
 				["arjuna", "Look at the sun, Keshava. Look how low it is.", "shot:sun@arjuna light:dusk"],
 				["sanjaya", "Between Arjuna and Jayadratha stood Karna.", "shot:over@arjuna to:karna draw:karna"],
 			],
@@ -405,10 +434,11 @@ const DAYS: Array[Dictionary] = [
 			"cues": [[0.6, "THE SUN IS SINKING", "suryastra"], [0.25, "THE SKY GROWS DARK", ""]],
 		}],
 		"after": [
-			["sanjaya", "Darkness fell over the sun. Our men threw down their weapons and cheered, and Jayadratha lifted his head to look.", "shot:red light:eclipse cheer"],
+			["sanjaya", "Darkness fell over the sun. Our men threw down their weapons and cheered, and Jayadratha lifted his head to look.", "shot:close@jayadratha light:eclipse cheer"],
 			["krishna", "It has not set, Arjuna. It is only hidden. There is the sun. And there is Jayadratha.", "shot:close@krishna to:arjuna raise:krishna light:dusk"],
 			["sanjaya", "One arrow took his head from his shoulders, and carried it far away to the lap of his father at prayer.", "shot:low@arjuna draw:arjuna"],
-			["sanjaya", "That night no one stopped fighting. By torchlight Ghatotkacha came down on us like a storm, and Karna, with no other way left, threw the spear of Indra that he had been keeping for Arjuna. It can be used only once.", "shot:back@karna light:night rise:karna cast:karna:vasavishakti volley_red"],
+			["sanjaya", "That night no one stopped fighting. By torchlight Ghatotkacha came down on us like a storm, and Karna, with no other way left, threw the spear of Indra that he had been keeping for Arjuna. It can be used only once.", "shot:low@ghatotkacha to:karna light:night thunder rise:karna cast:karna:vasavishakti raise:ghatotkacha volley_red"],
+			["sanjaya", "Old Bahlika, Bhishma's own uncle, fell to Bhima's mace before the dawn.", "shot:medium@bahlika kneel:bahlika"],
 			["krishna", "Weep for Ghatotkacha, all of you. But Karna no longer has the spear. Tonight, for the first time, I will sleep.", "shot:medium@krishna to:arjuna"],
 		],
 	},
@@ -416,7 +446,8 @@ const DAYS: Array[Dictionary] = [
 		"title": "The Death of the Teacher", "book": "Drona Parva", "verse": "15.5", "gift": "narayanastra",
 		"about": "Drona is burning whole armies with divine weapons. While he fights, nothing can stop him. Only one piece of news could make him lay down his bow.",
 		"before": [
-			["krishna", "He cannot be beaten while he holds a weapon. He would put it down only if he heard that his son was dead.", "shot:over@krishna to:arjuna"],
+			["sanjaya", "In the last hour of that night Drona killed Drupada, who had once been his friend, and Virata beside him.", "shot:two@drupada to:virata light:night kneel:drupada kneel:virata volley_red"],
+			["krishna", "He cannot be beaten while he holds a weapon. He would put it down only if he heard that his son was dead.", "shot:over@krishna to:arjuna light:morning"],
 			["bhima", "I have just killed an elephant. Its name was Ashwatthama.", "shot:medium@bhima to:krishna"],
 			["arjuna", "No, Govinda. I will have no part in this lie.", "shot:close@arjuna to:krishna"],
 			["dronacharya", "Then stand and fight me, best of my pupils. One last lesson.", "shot:low@dronacharya to:arjuna draw:dronacharya"],
@@ -432,7 +463,7 @@ const DAYS: Array[Dictionary] = [
 				["dronacharya", "Yudhishthira, you have never told a lie. Is my son dead?", "shot:close@dronacharya to:yudhishthira light:morning"],
 				["yudhishthira", "Ashwatthama is dead...", "shot:face@yudhishthira to:dronacharya"],
 				["sanjaya", "\"...the elephant,\" he said, too softly to be heard. His chariot had always floated a hand above the earth. In that moment it came down.", "shot:chariot@arjuna quake"],
-				["sanjaya", "Drona laid down his bow, sat down, and closed his eyes. Dhrishtadyumna cut off his head, while Arjuna cried out to him to stop.", "shot:medium@dronacharya kneel:dronacharya fold:dronacharya music:sorrow"],
+				["sanjaya", "Drona laid down his bow, sat down, and closed his eyes. Dhrishtadyumna cut off his head, while Arjuna cried out to him to stop.", "shot:over@dhrishtadyumna to:dronacharya kneel:dronacharya fold:dronacharya music:sorrow"],
 				["ashwatthama", "They killed my father while he sat unarmed. I have a weapon that he gave me, the weapon of Narayana. Let them all burn.", "shot:low@ashwatthama to:arjuna fall:dronacharya light:storm thunder"],
 			],
 			"cues": [[0.85, "THE WEAPON OF NARAYANA", "narayanastra"], [0.4, "\"FOR MY FATHER!\"", "agneyastra"]],
@@ -471,8 +502,8 @@ const DAYS: Array[Dictionary] = [
 		"title": "Karna and Arjuna", "book": "Karna Parva", "verse": "17.20", "gift": "brahmashirsha",
 		"about": "Two brothers who do not know that they are brothers, or only one of them does. The gods gather in the sky to watch.",
 		"before": [
-			["sanjaya", "That morning Bhima met Dushasana, who had dragged Draupadi by her hair, and kept the terrible vow that he had made that day.", "shot:field light:morning"],
-			["karna", "If I die today, Shalya, what will you do?", "shot:close@karna"],
+			["sanjaya", "That morning Bhima met Dushasana, who had dragged Draupadi by her hair, and kept the terrible vow that he had made that day.", "shot:low@dushasana light:morning thunder"],
+			["karna", "If I die today, Shalya, what will you do?", "shot:over@karna to:shalya"],
 			["arjuna", "And if I die today, Madhusudana? What will you do?", "shot:over@arjuna to:krishna light:noon"],
 			["krishna", "The sun may fall from the sky, Arjuna, before Karna kills you. But be careful. I have never seen his equal.", "shot:close@krishna to:arjuna"],
 			["sanjaya", "Then the two white-horsed chariots came together, and both armies stood still, and the gods gathered in the sky to see.", "shot:two@arjuna to:karna light:dusk conch draw:arjuna draw:karna"],
@@ -496,7 +527,8 @@ const DAYS: Array[Dictionary] = [
 		"title": "The Lake and the Mace", "book": "Shalya Parva", "verse": "18.78", "gift": "",
 		"about": "Shalya falls to Yudhishthira, and Shakuni to Sahadeva. Of eleven armies four men are left. Duryodhana hides beneath a lake, and Bhima has come for him.",
 		"before": [
-			["sanjaya", "Chekitana of the Vrishnis, who had fought for the Pandavas since the first morning, fell to Duryodhana's lance. It was the last blow your son's army struck.", "shot:low@chekitana fall:chekitana thunder"],
+			["sanjaya", "Chekitana of the Vrishnis, who had fought for the Pandavas since the first morning, fell to Duryodhana's lance. It was the last blow your son's army struck.", "shot:two@chekitana to:duryodhana fall:chekitana thunder"],
+			["sanjaya", "Shalya led us for half a day, until Yudhishthira's spear found him. Shakuni, who threw the dice, fell to Sahadeva.", "shot:two@shakuni to:shalya fall:shalya volley"],
 			["sanjaya", "By a spell your son turned the water solid, O King, and lay down to rest at the bottom of the lake. Hunters told the Pandavas.", "lake shot:lake@bhima"],
 			["yudhishthira", "Come out, Duryodhana! Choose any one of us, and any weapon. If you win, the kingdom is yours.", "shot:medium@yudhishthira to:duryodhana"],
 			["duryodhana", "I will fight you all, one after another. But I choose the mace.", "emerge:duryodhana shot:lake@duryodhana to:bhima"],
@@ -522,6 +554,8 @@ const DAYS: Array[Dictionary] = [
 		"about": "In the night, Ashwatthama murders the sleeping camp. In the morning the brothers find him by the Ganga, and he picks up a blade of grass.",
 		"before": [
 			["sanjaya", "He sat awake under a tree, O King, and saw an owl kill the sleeping crows. Then he knew what he would do.", "shot:close@ashwatthama"],
+			["sanjaya", "In the Pandava camp the five sons of Draupadi had gone to rest, believing that the war was over.", "shot:sons@sutasoma rise:prativindhya rise:sutasoma rise:shrutakarma rise:shatanika rise:shrutasena"],
+			["sanjaya", "Kripa and Kritavarma stood at the gate, and let no one out.", "shot:low@kritavarma"],
 			["sanjaya", "He went into the camp in the dark. He killed Dhrishtadyumna, and Shikhandi, and the five young sons of Draupadi in their beds.", "camp music:sorrow shot:camp@arjuna"],
 			["draupadi", "My sons were asleep. They were only asleep. Bring me the jewel from his forehead, or I will not rise from this ground.", "shot:camp@arjuna"],
 			["ashwatthama", "My father taught me one word that needs no bow. A blade of grass will carry it. Let there be no Pandavas!", "shot:low@ashwatthama to:arjuna raise:ashwatthama thunder"],
@@ -552,8 +586,8 @@ const DAYS: Array[Dictionary] = [
 
 
 const VERSE_VOICES := {
-	"1.1": "dhritarashtra", "1.47": "", "11.12": "sanjaya", "18.78": "sanjaya",
-	"1.32": "arjuna", "2.4": "arjuna", "2.7": "arjuna", "3.1": "arjuna", "6.34": "arjuna", "11.3": "arjuna", "11.16": "arjuna", "11.19": "arjuna", "11.28": "arjuna",
+	"1.1": "dhritarashtra", "1.47": "", "11.12": "sanjaya", "11.35": "sanjaya", "18.78": "sanjaya",
+	"1.32": "arjuna", "2.4": "arjuna", "2.7": "arjuna", "3.1": "arjuna", "6.34": "arjuna", "11.3": "arjuna", "11.16": "arjuna", "11.19": "arjuna", "11.28": "arjuna", "11.24": "arjuna", "11.25": "arjuna", "11.26": "arjuna", "11.27": "arjuna", "11.29": "arjuna", "11.30": "arjuna", "11.45": "arjuna",
 	"11.31": "arjuna", "11.36": "arjuna", "11.40": "arjuna", "11.41": "arjuna", "11.42": "arjuna", "11.46": "arjuna", "11.51": "arjuna", "18.73": "arjuna",
 }
 

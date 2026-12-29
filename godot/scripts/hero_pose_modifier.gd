@@ -1,5 +1,7 @@
 class_name HeroPoseModifier
 extends SkeletonModifier3D
+
+var tremble := 0.0  # how much fear shakes the whole body
 ## Runtime layer on top of the authored clips: aims the torso at the target,
 ## keeps the gaze on the opponent, bends the bow with the drawn string, places
 ## the nocked arrow, and simulates the hanging sash cloth.
@@ -88,6 +90,20 @@ func _process_modification() -> void:
 	_solve_aim(to_local)
 	_solve_bow(dt)
 	_solve_cloth(dt)
+	if tremble > 0.001:
+		_shiver()
+
+
+## Fear: breath, shoulders, arms and head shake, each at its own pace.
+func _shiver() -> void:
+	for k: Array in [["spine2", 0.020, 7.1], ["spine3", 0.022, 8.3], ["head", 0.032, 9.7], ["upperarm.L", 0.030, 8.9], ["upperarm.R", 0.034, 9.4], ["forearm.L", 0.045, 10.6], ["forearm.R", 0.050, 11.3]]:
+		var bone := _sk.find_bone(k[0])
+		if bone < 0:
+			continue
+		var f: float = k[2] * TAU * 0.5
+		var swell := 0.65 + 0.35 * sin(_time * 1.9 + f)
+		var a: float = float(k[1]) * tremble * swell
+		_rotate_global(bone, Quaternion.from_euler(Vector3(sin(_time * f) * a, sin(_time * f * 0.77 + 1.3) * a * 0.7, sin(_time * f * 1.13 + 2.1) * a)))
 
 
 func _solve_gesture() -> void:

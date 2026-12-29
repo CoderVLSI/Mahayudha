@@ -2,18 +2,35 @@ class_name Vishvarupa
 extends Node3D
 ## Chapter 11 of the Gita: the form of the universe, seen by Arjuna alone. It stands in a sky of its own,
 ## high above the battlefield. Arjuna is at the middle, on a rock in the mist, looking along -Z at a body
-## as tall as a mountain: fourteen faces, sixty-six arms, the sun and the moon beside it, and the warriors
-## of both armies streaming into its mouths. Built by tools/characters/vishvarupa.py and tools/world/make_cosmos.py.
+## as tall as a mountain: fourteen faces, sixty-six arms, the sun and the moon beside it. Then it turns terrible
+## (11.24 on): wrath() brings five faces with burning mouths that fill the sky, devour() the warriors of both armies
+## who stream into them, heroes() Bhishma, Drona and Karna among them.
+## Built by tools/characters/vishvarupa.py, tools/characters/kala.py and tools/world/make_cosmos.py.
 
 const AT := Vector3(0, 900, 0)
 const FEET := Vector3(0, -13.0, -88.0)  # hidden by the mist
 const TALL := 32.0  # times a man
-const FACES := Vector3(0, 41.5, -84.0)  # the face in the middle
+const MOUTH := Vector3(0, 25.0, -64.0)  # of the terrible face in the middle
+const HUGE := 118.0  # metres of that face for one of a man's
+## Beside it: where the mouth is, how large, turned by, the colour of the skin.
+const OTHERS := [
+	[Vector3(-37, 27, -84), 84.0, 0.36, Color(0.30, 0.045, 0.03)], [Vector3(37, 27, -84), 84.0, -0.36, Color(0.16, 0.13, 0.11)],
+	[Vector3(-66, 19, -100), 66.0, 0.62, Color(0.30, 0.17, 0.05)], [Vector3(66, 19, -100), 66.0, -0.62, Color(0.13, 0.05, 0.20)],
+]
 
 var _form: ShaderMaterial
 var _halo: ShaderMaterial
 var _river: ShaderMaterial
+var watcher: Node3D  # Arjuna: the light falls on him wherever he shrinks back to
 var _lamp: OmniLight3D
+var _serene: Array[MeshInstance3D] = []
+var _heads: Array[MeshInstance3D] = []
+var _skins: Array[ShaderMaterial] = []
+var _fires: Node3D
+var _tongues: Node3D
+var _swept: Array[Node3D] = []
+var _terror := 0.0
+var _clock := 0.0
 
 
 func _init() -> void:
@@ -30,12 +47,16 @@ func _init() -> void:
 	body.rotation.y = PI
 	body.scale = Vector3.ONE * TALL
 	for n: String in ["arms", "form"]:
-		body.add_child(_mesh((pieces.find_child(n) as MeshInstance3D).mesh, _form))
+		var m := _mesh((pieces.find_child(n) as MeshInstance3D).mesh, _form)
+		body.add_child(m)
+		if n == "form":
+			_serene.append(m)
 	_lights()
 	_mist()
 	_rock()
 	_rivers([(pieces.find_child("soldier_kaurava") as MeshInstance3D).mesh, (pieces.find_child("soldier_pandava") as MeshInstance3D).mesh])
 	_sparks()
+	_terrible()
 	pieces.free()
 	for k in ["unfold", "blaze"]:
 		_form.set_shader_parameter(k, 0.0 if k == "unfold" else 2.5)
@@ -50,11 +71,155 @@ func appear() -> void:
 	tw.tween_property(_lamp, "light_energy", 5.5, 3.0).from(0.0)
 
 
-## The rivers of men begin to run, and the light grows terrible.
+## The rivers of men begin to run.
 func devour() -> void:
+	create_tween().tween_method(func(v: float) -> void: _river.set_shader_parameter("flow", v), 0.0, 1.0, 1.6)
+
+
+## "Your mouths wide open, your great eyes burning": the gentle faces go out in a blaze, and Time looks down.
+func wrath() -> void:
 	var tw := create_tween().set_parallel()
-	tw.tween_method(func(v: float) -> void: _river.set_shader_parameter("flow", v), 0.0, 1.0, 1.6)
-	tw.tween_method(func(v: float) -> void: _halo.set_shader_parameter("power", v), 1.0, 1.22, 4.0)
+	tw.tween_method(func(v: float) -> void: _form.set_shader_parameter("blaze", v), 0.0, 3.0, 0.7).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_callback(func() -> void:
+		for m in _serene:
+			m.visible = false
+		for m in _heads:
+			m.visible = true
+		_fires.visible = true).set_delay(0.7)
+	tw.tween_method(func(v: float) -> void: _form.set_shader_parameter("blaze", v), 3.0, 0.0, 1.8).set_delay(0.75)
+	tw.tween_method(func(v: float) -> void: _show(v), 0.0, 1.0, 1.7).set_delay(0.7).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_method(func(v: float) -> void: _rage(v), 0.0, 1.0, 1.9).set_delay(1.3).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+	tw.tween_property(self, "_terror", 1.0, 2.0).set_delay(0.9)
+	tw.tween_method(func(v: float) -> void: _halo.set_shader_parameter("power", v), 1.0, 1.28, 3.0).set_delay(0.7)
+	tw.tween_method(func(c: Color) -> void: _halo.set_shader_parameter("hot", c), Color(1.0, 0.86, 0.58), Color(1.0, 0.44, 0.16), 2.4).set_delay(0.7)
+
+
+## The Compatibility renderer leaves lamps out of the first thing it draws with a shader. Alone in the sky that
+## would be Arjuna himself, so specks with his materials, hidden within his chest, go before him.
+func watch(who: HeroRig) -> void:
+	watcher = who
+	for k in HeroMaterials.FLASHING:
+		var q := QuadMesh.new()
+		q.size = Vector2.ONE * 0.004
+		var i := MeshInstance3D.new()
+		i.mesh = q
+		i.material_override = who.materials[k]
+		who.add_child(i)
+		i.position = Vector3(0, 1.25, 0)
+
+
+func _show(v: float) -> void:
+	for m in _skins:
+		m.set_shader_parameter("show", v)
+
+
+func _rage(v: float) -> void:
+	for m in _skins:
+		m.set_shader_parameter("rage", clampf(v, 0.0, 1.0))
+	for m in _heads:
+		m.set_blend_shape_value(0, v)
+
+
+## Those whom Arjuna knows by name are swept in (11.26).
+func heroes() -> void:
+	if not _swept.is_empty():
+		return
+	for k in 3:
+		var who: String = ["bhishmacharya", "dronacharya", "karna"][k]
+		var turn := Node3D.new()
+		add_child(turn)
+		var rig := HeroRig.new()
+		turn.add_child(rig)
+		rig.setup(who)
+		if rig.bow:
+			rig.bow.visible = false
+		rig.set_state("death")
+		rig.position = Vector3(0, -0.9, 0)
+		turn.scale = Vector3.ONE * 3.2
+		turn.set_meta("late", [0.0, 0.16, 0.30][k])
+		turn.set_meta("side", [-1.0, 0.55, -0.15][k])
+		turn.set_meta("born", _clock)
+		_swept.append(turn)
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	var eye := get_viewport().get_camera_3d()
+	if eye:  # from within the mouth one looks past the tongues of fire
+		_tongues.visible = to_local(eye.global_position).z > MOUTH.z + 1.0
+	if watcher:
+		_lamp.global_position = watcher.global_position + Vector3(-0.6, 1.5, -2.7)
+	if _terror > 0.0:  # firelight on the one who watches
+		var f := 0.72 + 0.28 * sin(_clock * 9.1) * sin(_clock * 5.3) + 0.12 * sin(_clock * 23.0)
+		_lamp.light_color = Color(1.0, 0.86, 0.66).lerp(Color(1.0, 0.42, 0.14), _terror)
+		_lamp.light_energy = 5.5 + _terror * 5.0 * f
+		for i in _heads.size():  # it breathes, and the jaws work
+			_heads[i].set_blend_shape_value(0, _heads[i].get_blend_shape_value(0) if _terror < 0.99 else 0.94 + 0.09 * sin(_clock * 1.7 + i * 1.9))
+	for t: Node3D in _swept:
+		var u: float = (_clock - float(t.get_meta("born"))) / 9.5 - float(t.get_meta("late"))
+		t.visible = u > 0.0 and u < 0.99
+		if t.visible:
+			var s: float = t.get_meta("side")
+			var from := Vector3(s * 15.0, 7.0, -12.0)
+			var by := Vector3(s * 19.0, 22.0, -40.0)
+			var to := MOUTH + Vector3(s * 1.4, -4.0, -4.0)
+			t.position = from.lerp(by, u).lerp(by.lerp(to, u), u)
+			t.rotation = Vector3(_clock * 0.55 + s * 2.0, _clock * 0.4 + s, _clock * 0.8 * signf(s))
+
+
+func _terrible() -> void:
+	var glb := (load("res://assets/models/kala.glb") as PackedScene).instantiate()
+	var noise := NoiseTexture2D.new()
+	noise.width = 256
+	noise.height = 256
+	noise.seamless = true
+	var f := FastNoiseLite.new()
+	f.frequency = 0.02
+	noise.noise = f
+	_fires = Node3D.new()
+	_fires.visible = false
+	add_child(_fires)
+	_tongues = Node3D.new()
+	_fires.add_child(_tongues)
+	for w: Array in [[MOUTH, HUGE, 0.0, Color(0.11, 0.14, 0.28)]] + OTHERS:
+		var near: bool = w[1] == HUGE
+		var m := _shader("res://shaders/kala.gdshader")
+		m.set_shader_parameter("noise", noise)
+		m.set_shader_parameter("hue", w[3])
+		m.set_shader_parameter("rage", 0.0)
+		var i := _mesh((glb.find_child("kala" if near else "kala_far") as MeshInstance3D).mesh, m)
+		i.visible = false
+		add_child(i)
+		i.position = w[0]
+		i.rotation.y = PI + float(w[2])
+		i.scale = Vector3.ONE * float(w[1])
+		_heads.append(i)
+		_skins.append(m)
+		_burn(w[0], w[1], Basis(Vector3.UP, w[2]), near)
+	glb.free()
+
+
+## Fire out of a mouth, and a mane of it behind the head and about the neck.
+func _burn(at: Vector3, big: float, turn: Basis, near: bool) -> void:
+	var out := turn.z
+	for k in (5 if near else 3):  # tongues that lick outwards
+		var a: float = (k - (2.0 if near else 1.0)) * 0.42
+		var tongue := AstraFX._flame(_tongues, at + Vector3(0, -0.074 * big, 0) - out * 0.010 * big, Vector2.ONE, Color(1.0, 0.66, 0.22), Color(0.95, 0.20, 0.02), {"smoky": 0.45, "speed": 2.1, "density": 0.35, "gain": 0.75})
+		var way := (out * 1.0 + turn.x * a + Vector3.UP * (-0.22 + 0.22 * absf(sin(k * 2.4)))).normalized()
+		var side := way.cross(Vector3.UP).normalized()
+		tongue.basis = Basis(side * 0.060 * big, way * (0.17 + 0.06 * (k % 3)) * big, side.cross(way) * 0.060 * big)
+		var tw := tongue.create_tween().set_loops()
+		tw.tween_property(tongue, "scale", tongue.scale * Vector3(1.2, 1.45, 1.2), 0.7 + 0.13 * k).set_trans(Tween.TRANS_SINE)
+		tw.tween_property(tongue, "scale", tongue.scale * Vector3(0.8, 0.6, 0.8), 0.9 + 0.17 * k).set_trans(Tween.TRANS_SINE)
+	for k in (9 if near else 5):
+		var a := lerpf(-1.5, 1.5, k / (8.0 if near else 4.0))
+		var up := (Vector3.UP * cos(a) + turn.x * sin(a)).normalized()
+		var mane := AstraFX._flame(_fires, at + Vector3(0, 0.06 * big, 0) - out * 0.17 * big + up * 0.06 * big, Vector2.ONE, Color(1.0, 0.62, 0.22), Color(0.85, 0.16, 0.02), {"smoky": 0.6, "speed": 1.1, "density": 0.5, "gain": 0.85})
+		mane.basis = Basis(up.cross(out) * 0.24 * big, up * (0.42 + 0.07 * (k % 2)) * big, out * 0.24 * big)
+	for k in (4 if near else 2):
+		AstraFX._flame(_fires, at + turn.x * ((k - (1.5 if near else 0.5)) * 0.10 * big) + Vector3(0, -0.29 * big, 0) + out * 0.03 * big, Vector2(0.22, 0.21) * big, Color(1.0, 0.70, 0.30), Color(1.0, 0.24, 0.03), {"smoky": 0.5, "speed": 1.2, "density": 0.7, "gain": 0.8})
+	if near:
+		AstraFX._specks(_fires, Color(1.0, 0.62, 0.22), 70, 0.9, Vector2(12, 34), {"once": false, "life": 2.6, "dir": out + Vector3(0, 0.25, 0), "spread": 32.0, "gravity": Vector3(0, 5, 0), "ball": 4.0, "to": Color(1.0, 0.16, 0.02)}).position = at + Vector3(0, -6, 0)
 
 
 func _shader(path: String) -> ShaderMaterial:
@@ -185,7 +350,7 @@ func _rock() -> void:
 
 func _rivers(meshes: Array) -> void:
 	_river = _shader("res://shaders/vision_river.gdshader")
-	_river.set_shader_parameter("mouth", FACES + Vector3(0, -2.5, 3.0))
+	_river.set_shader_parameter("mouth", MOUTH + Vector3(0, -4.5, -1.0))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 28
 	for mesh: Mesh in meshes:

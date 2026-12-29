@@ -291,7 +291,7 @@ func update_state(delta: float, local_velocity: Vector3, grounded: bool, drawing
 		_manners[k] = move_toward(_manners[k], 1.0 if manner == k and able and not drawing else 0.0, delta * 1.9)
 		tree.set("parameters/%s/blend_amount" % k, smoothstep(0.0, 1.0, _manners[k]))
 	if bow and _manners.has("fold"):
-		bow.visible = _manners["fold"] < 0.25 and not laid_down
+		bow.visible = _manners["fold"] < 0.25 and not laid_down and pose.tremble < 0.2  # fear lets it fall
 	_aim = move_toward(_aim, 1.0 if drawing else 0.0, delta * (9.0 if drawing else 4.5))
 	_draw = lerpf(_draw, draw_ratio if drawing else 0.0, 1.0 - exp(-22.0 * delta))
 	tree.set("parameters/aim/blend_amount", smoothstep(0.0, 1.0, _aim))

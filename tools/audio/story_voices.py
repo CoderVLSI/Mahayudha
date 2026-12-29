@@ -20,6 +20,10 @@ VOICES = {  # the archers keep the voices of their battle cries
     "nakula": "txk8uOzZ0iCh0B9mFSRG", "iravan": "QO77Jm7ZRjzxGeGXwFuo", "yuyutsu": "8WmSvG0bwxybNvWVamWH", "vyasa": "HqRQSXEwwdjbY3dgUSzb",
     "draupadi": "AfGQOwNTk8JotVVaad3o", "kunti": "QCzL5yD6UcwZgNMhRj6G", "gandhari": "OnEBeQazKx29cIsjC5EQ",
 }
+TONE = [  # how a line is said, by its first words: before the Vishvarupa Arjuna is afraid
+    (("You touch the sky", "Your mouths, terrible", "All the sons of Dhritarashtra", "They are rushing", "As the many currents", "As moths fly", "You lick up"), "[terrified, voice shaking] "),
+    (("Tell me who you are", "I took you for my friend", "If I made fun", "I have seen what", "Let me see you as you were"), "[trembling, stammering with fear] "),
+]
 MODEL = {"draupadi": "eleven_v4"}  # Sudha's voice is made for this one
 RATE = {"eleven_v4_turbo": .23, "eleven_v4": 1.0}  # credits a character; turbo as measured on 2026-12-29
 
@@ -48,7 +52,8 @@ for l in lines:
     if l["file"] in seen or (OUT / (l["file"] + ".mp3")).exists(): continue
     seen.add(l["file"]); todo.append(l)
 model = lambda l: MODEL.get(l["who"], a.model)
-cost = lambda l: len(l["words"]) * RATE[model(l)]
+tone = lambda l: next((t for r, t in TONE if l["who"] == "arjuna" and any(l["words"].startswith(w) for w in r)), "")
+cost = lambda l: len(tone(l) + l["words"]) * RATE[model(l)]
 for l in todo: print(f"{l['day']:2} {l['who'] or '-':14} {cost(l):6.1f}  {l['words']}")
 print(f"{len(todo)} lines, {sum(map(cost, todo)):.0f} credits on {a.model}")
 if a.spend:
@@ -56,6 +61,6 @@ if a.spend:
     for l in todo:
         if l["who"] not in VOICES: print("no voice chosen for", l["who"] or "the narrator", ":", l["words"][:40]); continue
         if cost(l) > left: print("does not fit any more:", l["words"][:50]); continue
-        try: sound = call(f"/text-to-speech/{VOICES[l['who']]}?output_format=mp3_44100_64", {"text": l["words"], "model_id": model(l), "voice_settings": {"stability": .45, "similarity_boost": .8}})
+        try: sound = call(f"/text-to-speech/{VOICES[l['who']]}?output_format=mp3_44100_64", {"text": tone(l) + l["words"], "model_id": model(l), "voice_settings": {"stability": .30 if tone(l) else .45, "similarity_boost": .8}})
         except urllib.error.HTTPError as e: print("REFUSED", e.code, e.read()[:300]); break
         (OUT / (l["file"] + ".mp3")).write_bytes(sound); level(OUT / (l["file"] + ".mp3")); left -= cost(l); print(l["file"], len(sound) // 1024, "KB,", left, "left")

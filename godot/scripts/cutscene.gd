@@ -9,6 +9,8 @@ extends "res://scripts/arena.gd"
 ##   cast:x:astra  strike:x:blow             win:x           home:x (back to their place)
 ##   place:palace  place:field  place:cosmos  where the scene is (the camera shots hall, throne and sight are in the palace,
 ##                                           those that begin with form_ show the Vishvarupa to Arjuna)
+##   wrath  heroes  roar  heart    the Vishvarupa turns terrible, sweeps the great ones in, roars; Arjuna's heart is heard
+##   tremble:x:0.8  x shakes with fear (0 ends it)
 ##   leave:x       out of the scene for good
 ##   to:x          who the line, or the person in the picture, is turned to
 ##   talk:x  bless:x  raise:x  fold:x            what the hands of someone unarmed do; a speaker talks anyway
@@ -19,9 +21,11 @@ extends "res://scripts/arena.gd"
 ## Without one, the camera finds its own shots. A tap goes on, SKIP leaves, and a line waits for its
 ## voice if assets/audio/voices/<WarDays.voice_file()>.mp3 exists.
 
-const RED_SIDE := ["bhishmacharya", "dronacharya", "kripacharya", "karna", "ashwatthama", "duryodhana", "yuyutsu"]
+const RED_SIDE := ["bhishmacharya", "dronacharya", "kripacharya", "karna", "ashwatthama", "duryodhana", "yuyutsu",
+	"dushasana", "jayadratha", "shalya", "shakuni", "vikarna", "bhagadatta", "kritavarma", "bhurishravas", "bahlika", "susharma", "alambusha"]
 const FACE_SHOTS := ["close", "over", "low", "medium"]
 const WIDE_SHOTS := ["field", "two", "blue", "chariot", "sun", "red"]
+const PASSERS_BY := [[3.4, 1.2], [4.0, 2.4], [3.8, 0.0], [4.6, 3.5], [4.5, -1.1]]  # where those who pass through a scene stand
 const SPOTS := [[3.3, 0.0], [4.3, 2.5], [5.2, -2.3], [6.3, -4.0]]  # towards the middle, along the line
 
 var part := "before"
@@ -43,6 +47,7 @@ var _line_t := 0.0
 var _line_len := 3.0
 var _faces := 0
 var _wides := 0
+var _named_now := []  # those whom the present line names
 var _frozen := {}  # where the actors stood when the shot began
 var _shake := 0.0
 var _fill: OmniLight3D  # what a film crew holds up beside the lens
@@ -53,6 +58,7 @@ var _wheel: Node3D
 var _sky_fires: Node3D
 var _bed_yaw := 0.0
 var _cosmos: Vishvarupa
+var _heart: AudioStreamPlayer
 var _named := {}  # names of Krishna explained in this scene
 var _gloss: Label
 var _verse_words := 0.0  # how long the voice of a verse goes on
@@ -141,7 +147,7 @@ static func voice_of(l: Array) -> String:
 	return WarDays.verse_voice(l[1]) if l[0] == "@" else l[0]
 
 
-## The two who fight, those who speak, and those the directions name: five at most, for the phone's sake.
+## The two who fight, those who speak, and those the directions name: five at most, for the phone's sake, besides those who only pass through.
 func _cast(b: Dictionary) -> Array:
 	var out: Array = [b["hero"], b["foe"]]
 	for l: Array in lines:
@@ -150,7 +156,7 @@ func _cast(b: Dictionary) -> Array:
 			named.append_array(w.replace("@", ":").split(":").slice(1))
 		for n: String in named:
 			var id := model_of(n)
-			if not id.is_empty() and not WarDays.PALACE.has(id) and not out.has(id) and out.size() < 5:
+			if not id.is_empty() and not WarDays.PALACE.has(id) and not out.has(id) and (WarDays.PASSING.has(id) or out.filter(func(o: String) -> bool: return not WarDays.PASSING.has(o)).size() < 5):
 				out.append(id)
 	if lines.any(func(l: Array) -> bool: return l.size() > 2 and "place:palace" in l[2]):
 		out.append_array(WarDays.PALACE.filter(func(id: String) -> bool: return not model_of(id).is_empty()))
@@ -174,6 +180,7 @@ func _bring_cast(ids: Array) -> void:
 			break
 		await get_tree().process_frame
 	var count := {true: 0, false: 0}
+	var passing := {true: 0, false: 0}
 	for id: String in ids:
 		if WarDays.PALACE.has(id):
 			_seat(id)
@@ -181,18 +188,24 @@ func _bring_cast(ids: Array) -> void:
 			continue
 		var red: bool = RED_SIDE.has(id)
 		var spot: Array = SPOTS[mini(count[red], SPOTS.size() - 1)]
-		count[red] += 1
+		if WarDays.PASSING.has(id):
+			spot = PASSERS_BY[passing[red] % PASSERS_BY.size()]
+			passing[red] += 1
+		else:
+			count[red] += 1
 		var mace: bool = get_node("/root/GameState").MACE_FIGHTERS.has(id)
 		var rig: HeroRig = MaceRig.new() if mace else HeroRig.new()
 		rig.lends_manners = true
 		add_child(rig)
 		rig.setup(id)
+		var size: float = WarDays.SIZES.get(id, 1.0)
+		rig.scale = Vector3.ONE * size
 		var side := WarField.BLUE * (-1.0 if red else 1.0)
 		rig.position = side * float(spot[0]) + WarField.ALONG * float(spot[1])
 		var head := rig.skeleton.find_bone("head")
-		_actors[id] = {"rig": rig, "mace": mace, "red": red, "now": rig.skeleton.get_bone_global_rest(head).origin.y + 0.10, "face": Vector3.ZERO, "goal": rig.position, "home": rig.position, "draw": -1.0, "aim": -side}
+		_actors[id] = {"rig": rig, "mace": mace, "red": red, "now": rig.skeleton.get_bone_global_rest(head).origin.y * size + 0.10, "face": Vector3.ZERO, "goal": rig.position, "home": rig.position, "draw": -1.0, "aim": -side}
 		rig.rotation.y = _yaw_to(side)
-		if not mace and count[red] == 1:
+		if not mace and count[red] == 1 and not WarDays.PASSING.has(id):
 			var c := WarChariot.new()
 			if c.setup(id):
 				add_child(c)
@@ -229,7 +242,7 @@ func _seat(id: String) -> void:
 
 ## Is this person where the scene is now?
 func _here(id: String) -> bool:
-	if _actors[id].has("left"):
+	if _actors[id].has("left") or WarDays.PASSING.has(id) and not _named_now.has(id):
 		return false
 	if _place == "wheel":
 		return id == "abhimanyu" or _actors[id]["red"] and not WarDays.PALACE.has(id)
@@ -248,6 +261,8 @@ func _go_to(place: String) -> void:
 		_palace.visible = place == "palace"
 	if _cosmos:
 		_cosmos.visible = place == "cosmos"
+	if (place == "palace") != (was == "palace"):
+		_audio.play_music("palace" if place == "palace" else "story")
 	if (place == "wheel") != (was == "wheel"):
 		_into_the_wheel(place == "wheel")
 	sun_light.shadow_enabled = not inside or place == "wheel"
@@ -296,8 +311,14 @@ func _through_the_light(there: bool) -> void:
 		a["before"] = [rig.position, a["face"]]
 		rig.position = Vishvarupa.AT
 		a["face"] = Vishvarupa.AT + Vector3(0, 34, -88)
+		if _cosmos.watcher == null:
+			_cosmos.watch(rig)
 		_cosmos.appear()
 	else:
+		if _heart:
+			_heart.queue_free()
+			_heart = null
+		rig.pose.tremble = 0.0
 		rig.position = a["before"][0]
 		a["face"] = a["before"][1]
 	a["goal"] = rig.position
@@ -456,6 +477,11 @@ func _next() -> void:
 		_voice.stream = load(clip)
 		_voice.play()
 		_line_len = maxf(1.5, _voice.stream.get_length() + 0.6)
+	_named_now = [voice_of(l)]
+	for w: String in (l[2] if l.size() > 2 else "").split(" ", false):
+		_named_now.append_array(w.replace("@", ":").split(":").slice(1))
+	for id: String in _actors:
+		_actors[id]["rig"].visible = _here(id) and (WarDays.PASSING.has(id) or not (l.size() > 2 and "shot:sons" in l[2]))
 	_direct(l)
 
 
@@ -670,6 +696,23 @@ func _do(d: PackedStringArray) -> void:
 			if _cosmos:
 				_cosmos.devour()
 			_audio.play_sfx("astra_pashupatastra", 0.6, -6.0)
+		"wrath":
+			if _cosmos:
+				_cosmos.wrath()
+			_shake = 1.6
+		"heroes":
+			if _cosmos:
+				_cosmos.heroes()
+		"roar":
+			_audio.play_sfx("kala_roar", 1.0, 0.0)
+			_shake = maxf(_shake, 1.2)
+		"heart":
+			_heart = AudioStreamPlayer.new()
+			_heart.stream = load("res://assets/audio/sfx/heartbeat_loop.wav")
+			_heart.volume_db = -5.0
+			_heart.finished.connect(_heart.play)
+			add_child(_heart)
+			_heart.play()
 	if a.is_empty():
 		return
 	var rig: HeroRig = a["rig"]
@@ -691,6 +734,8 @@ func _do(d: PackedStringArray) -> void:
 			rig.set_state("victory")
 		"talk", "bless", "raise", "fold":
 			a["manner"] = d[0]
+		"tremble":
+			create_tween().tween_property(rig.pose, "tremble", float(d[2]), 1.2)
 		"leave":
 			a["left"] = true
 			rig.visible = false
@@ -732,7 +777,9 @@ func _do(d: PackedStringArray) -> void:
 			WarProps.soul(self, rig.bone_position("spine2"), sun_light.global_basis.z)
 			_audio.play_sfx("astra_suryastra", 0.5, -8.0)
 		"go":
-			a["goal"] = rig.position + (a["face"] - rig.position).normalized() * float(d[2])
+			var ahead: Vector3 = a["face"] - rig.position
+			ahead.y = 0.0
+			a["goal"] = rig.position + ahead.normalized() * float(d[2])
 			_frozen[d[1]]["p"] = a["goal"]
 		"cast":
 			if not a["mace"]:
@@ -871,7 +918,10 @@ func _frame() -> Array:
 			return [now + f * 3.3 + r * 0.9 + up * 0.8, now + up * (h - 0.45), 42.0]
 		"two":
 			var mid := (s + o) * 0.5
-			return [mid + cross * (s.distance_to(o) * 0.8 + 1.6) + line * (0.6 - 0.12 * t) + up * 1.35, mid + up * 1.0, 38.0]
+			return [mid + cross * maxf(s.distance_to(o) * 0.8 + 1.6, 4.0) + line * (0.6 - 0.12 * t) + up * 1.35, mid + up * 1.0, 38.0]
+		"sons":  # five young men side by side
+			var row := WarField.BLUE * 4.1 + WarField.ALONG * 1.2
+			return [WarField.BLUE * (-0.9 + 0.08 * t) + WarField.ALONG * 0.8 + up * 1.45, row + up * 1.15, 50.0]
 		"sun":
 			var glow := Vector3(sun_light.basis.z.x, 0, sun_light.basis.z.z).normalized()
 			return [s - glow * (3.3 + 0.05 * t) + glow.cross(up) * 0.75 + up * 0.75, s + glow.cross(up) * 0.35 + up * (h - 0.02), 44.0]
@@ -904,9 +954,22 @@ func _frame() -> Array:
 		"form_wide":
 			return [V + Vector3(0.0, 9.0 + 0.10 * t, 27.0 + 0.8 * t), V + Vector3(0, 27.0, -88.0), 56.0]
 		"form_river":
-			return [V + Vector3(33.0 - 0.6 * t, 13.0 + 0.5 * t, -14.0 - 0.5 * t), V + Vector3(2.0, 34.0, -84.0), 58.0]
+			return [V + Vector3(31.0 - 0.6 * t, 9.0 + 0.4 * t, 4.0 - 0.6 * t), V + Vector3(-1.0, 25.0, -62.0), 60.0]
+		"form_wrath":  # over his shoulder, and it fills the sky
+			var e := smoothstep(0.0, 1.0, t / 7.0)
+			return [V + Vector3(1.9 - 0.4 * e, 0.75 + 0.2 * e, 5.6 - 0.9 * e), V + Vector3(0, 27.0 + 3.0 * e, -64.0), 66.0 - 5.0 * e]
+		"form_heroes":
+			return [V + Vector3(15.0 - 0.9 * t, 11.0 + 0.7 * t, -18.0 - 0.9 * t), V + Vector3(-3.0, 21.0, -58.0), 56.0]
+		"form_jaws":  # before the teeth
+			return [V + Vector3(-12.0 + 0.5 * t, 17.0 + 0.2 * t, -40.0 - 0.5 * t), Vishvarupa.MOUTH + V + Vector3(0.0, 0.5, 0.0), 54.0]
+		"form_throat":  # from within the mouth: they come, and behind them, small, Arjuna
+			return [Vishvarupa.MOUTH + V + Vector3(0.25 * sin(t * 0.6), -3.4, -5.6 - 0.05 * t), V + Vector3(0, 10.0, 0), 70.0]
+		"form_time":  # it bends down over him
+			return [V + Vector3(0.0, 5.0 + 0.1 * t, 9.0 - 0.7 * t), V + Vector3(0, 31.0, -64.0), 62.0]
 		"form_arjuna":
 			return [s + Vector3(0.95 - 0.02 * t, h * 0.62, -2.5 + 0.03 * t), s + Vector3(-0.05, h - 0.22, 0.1), 38.0]
+		"form_fear":  # his face, the fire playing on it
+			return [s + Vector3(-0.30 + 0.015 * t, h - 0.34, -1.9 + 0.03 * t), s + Vector3(0.04, h - 0.20, 0.0), 36.0]
 		"form_side":  # Arjuna small before it, both in one picture
 			return [V + Vector3(5.2 - 0.08 * t, 0.7, 5.0), V + Vector3(-1.2, 12.5, -30.0), 64.0]
 		"wheel_top":  # from the birds, sinking towards the boy
@@ -940,7 +1003,7 @@ func _shoot(delta: float) -> void:
 	_shake = maxf(0.0, _shake - delta * 1.2)
 	sway += Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.14 * _shake
 	camera.fov = v[2]
-	var close_up: bool = _shot in ["face", "close", "over", "low", "medium", "walk", "two", "form_arjuna"]
+	var close_up: bool = _shot in ["face", "close", "over", "low", "medium", "walk", "two", "form_arjuna", "form_fear"]
 	_fill.position = v[0].lerp(v[1], 0.25) + (v[1] - v[0]).normalized().cross(Vector3.UP) * 0.8 * _side + Vector3(0, 0.5, 0)
 	_fill.light_energy = lerpf(_fill.light_energy, (0.55 if _light in ["night", "storm"] else 0.95) if close_up else 0.0, 1.0 if _shot_t < 0.06 else 0.1)
 	# The black bars leave the picture 40 of 720 lines higher than the screen's middle.
