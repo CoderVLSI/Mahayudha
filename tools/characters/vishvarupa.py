@@ -1,6 +1,6 @@
 """The Vishvarupa of Gita chapter 11, built from the owner's Krishna: python3 tools/characters/vishvarupa.py <out.glb> [preview.npz]
 
-One figure with fourteen faces and sixty-eight arms, the first rows of them holding weapons; needs numpy, trimesh, meshoptimizer.
+One figure with fourteen faces and sixty-six arms, the first rows of them holding weapons; needs numpy, trimesh, meshoptimizer.
 Everything is baked into still meshes; shaders/vishvarupa.gdshader opens the arms like a fan and lets them sway. It reads
   COLOR   paint (sRGB); alpha 1 near, less in the rows that dissolve into light
   UV      metallic, roughness
@@ -12,10 +12,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import trimesh
 from glbio import load, acc, Writer
-import elders, fit_story
+import fit_story
 MODELS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../godot/assets/models")
 GOLD = (.96, .70, .30); STEEL = (.80, .84, .90); WHITE = (.97, .95, .90); ROSE = (.96, .45, .56); DARK = (.30, .12, .10)
 rad = np.radians
+
+
+def _tube(path, radius, sides=5):
+    """A closed lock of hair or roll of cloth along `path`."""
+    P = np.asarray(path, float); t = np.gradient(P, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True); a = np.cross(t, [0, 0, 1.0]); bad = np.linalg.norm(a, axis=1) < .1; a[bad] = np.cross(t[bad], [1.0, 0, 0]); a /= np.linalg.norm(a, axis=1, keepdims=True); b = np.cross(t, a)
+    th = np.arange(sides) * 2 * np.pi / sides; V = (P[:, None] + (a[:, None] * np.cos(th)[None, :, None] + b[:, None] * np.sin(th)[None, :, None]) * np.asarray(radius)[:, None, None]).reshape(-1, 3); n = len(P); i, k = np.meshgrid(np.arange(n - 1), np.arange(sides), indexing="ij"); q = (k + 1) % sides
+    A, B, C, D = i * sides + k, i * sides + q, (i + 1) * sides + k, (i + 1) * sides + q; return V, np.concatenate([np.stack([A, C, B], -1).reshape(-1, 3), np.stack([B, C, D], -1).reshape(-1, 3)])
 
 
 def rot(axis, a):
@@ -116,7 +123,7 @@ def blade(outline, thick, **k):
 
 
 def tube(pts, r, sides=6, **k):
-    V, F = elders.tube(pts, r, sides); m = trimesh.Trimesh(V, F, process=False); m.fix_normals(); return mesh(m, **k)
+    V, F = _tube(pts, r, sides); m = trimesh.Trimesh(V, F, process=False); m.fix_normals(); return mesh(m, **k)
 
 
 def weapons():
@@ -174,7 +181,7 @@ def main(out):
                 if what: place(moved(hold[what], rot([0, 0, 1], rad(-62) + tilt.get(what, 0)) @ rot([0, 1, 0], .5 if what in ("axe", "bow") else 0), centre, 1.05 * size.get(what, 1)), min(1, solid + .1))
     # Those who run into its mouths: a spearman in a hundred triangles.
     for f in ("soldier_kaurava", "soldier_pandava"):
-        s = trimesh.load(f"{MODELS}/{f}.glb", process=False, force="mesh"); C = np.array(s.visual.vertex_colors)[:, :3] / 255 if s.visual.kind == "vertex" else np.full((len(s.vertices), 3), .5); V = np.array(s.vertices, float); I = fit_story.thin(["x", V, np.array(s.vertex_normals), C, np.zeros((len(V), 2))], np.array(s.faces), 190, (.1,) * 5); u, i = np.unique(I, return_inverse=True); parts[f] = [[V[u], np.array(s.vertex_normals)[u], np.c_[C[u], np.ones(len(u))], np.tile([0, .7], (len(u), 1)), np.zeros((len(u), 2)), i.reshape(-1, 3)]]
+        j, B = load(f"{MODELS}/{f}.glb"); q = next(m for m in j["meshes"] if m["name"] == "swordsman")["primitives"][0]; a = q["attributes"]; V, N = (acc(j, B, a[k]).astype(float) for k in ("POSITION", "NORMAL")); C = fit_story.srgb(acc(j, B, a["COLOR_0"])[:, :3].astype(float)); I = fit_story.thin(["x", V, N, C, np.zeros((len(V), 2))], acc(j, B, q["indices"]).reshape(-1, 3).astype(int), 190, (.1,) * 5); u, i = np.unique(I, return_inverse=True); parts[f] = [[V[u], N[u], np.c_[C[u], np.ones(len(u))], np.tile([0, .7], (len(u), 1)), np.zeros((len(u), 2)), i.reshape(-1, 3)]]
     w = Writer(); w.j.update(scene=0, scenes=[{"nodes": []}], nodes=[], meshes=[], materials=[{"name": "vishvarupa", "doubleSided": True}]); keep = {}
     for name, ps in parts.items():
         o = np.cumsum([0] + [len(p[0]) for p in ps]); P, N, C, M, K = (np.concatenate([p[i] for p in ps]) for i in range(5)); I = np.concatenate([p[5] + a for p, a in zip(ps, o)]); pr = w.prim(P, N, I, 0, M); pr["attributes"]["COLOR_0"] = w.add(np.clip(C, 0, 1).astype(np.float32), "VEC4", 34962); pr["attributes"]["TEXCOORD_1"] = w.add(K.astype(np.float32), "VEC2", 34962)

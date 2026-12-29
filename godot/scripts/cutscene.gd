@@ -9,6 +9,7 @@ extends "res://scripts/arena.gd"
 ##   cast:x:astra  strike:x:blow             win:x           home:x (back to their place)
 ##   place:palace  place:field  place:cosmos  where the scene is (the camera shots hall, throne and sight are in the palace,
 ##                                           those that begin with form_ show the Vishvarupa to Arjuna)
+##   leave:x       out of the scene for good
 ##   to:x          who the line, or the person in the picture, is turned to
 ##   talk:x  bless:x  raise:x  fold:x            what the hands of someone unarmed do; a speaker talks anyway
 ##   place:wheel   Abhimanyu in the middle of Drona's wheel, the men of the other side round him (wheel_top, wheel_in, wheel_low)
@@ -18,7 +19,7 @@ extends "res://scripts/arena.gd"
 ## Without one, the camera finds its own shots. A tap goes on, SKIP leaves, and a line waits for its
 ## voice if assets/audio/voices/<WarDays.voice_file()>.mp3 exists.
 
-const RED_SIDE := ["bhishmacharya", "dronacharya", "kripacharya", "karna", "ashwatthama", "duryodhana"]
+const RED_SIDE := ["bhishmacharya", "dronacharya", "kripacharya", "karna", "ashwatthama", "duryodhana", "yuyutsu"]
 const FACE_SHOTS := ["close", "over", "low", "medium"]
 const WIDE_SHOTS := ["field", "two", "blue", "chariot", "sun", "red"]
 const SPOTS := [[3.3, 0.0], [4.3, 2.5], [5.2, -2.3], [6.3, -4.0]]  # towards the middle, along the line
@@ -228,6 +229,8 @@ func _seat(id: String) -> void:
 
 ## Is this person where the scene is now?
 func _here(id: String) -> bool:
+	if _actors[id].has("left"):
+		return false
 	if _place == "wheel":
 		return id == "abhimanyu" or _actors[id]["red"] and not WarDays.PALACE.has(id)
 	return id == "arjuna" if _place == "cosmos" else WarDays.PALACE.has(id) == (_place == "palace")
@@ -688,6 +691,9 @@ func _do(d: PackedStringArray) -> void:
 			rig.set_state("victory")
 		"talk", "bless", "raise", "fold":
 			a["manner"] = d[0]
+		"leave":
+			a["left"] = true
+			rig.visible = false
 		"home":
 			a["goal"] = a["home"]
 			rig.position = a["home"]

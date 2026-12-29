@@ -45,19 +45,42 @@ static func light(field: Node, a: String, b := "", t := 0.0) -> void:
 		sky.set_shader_parameter("sun_color", Color(1.0, 0.90, 0.62).lerp(Color(1.0, 0.72, 0.36), lerpf(x["set"], y["set"], t)))
 
 
-## Ranks of spearmen on one side of the field, facing the middle: one draw call.
-static func army(model: String, side: Vector3, count: int, seed_value: int) -> MultiMeshInstance3D:
+## The meshes of an army's men by name: guard, archer, swordsman, and the same with _near for those close to the camera.
+static func men(model: String) -> Dictionary:
 	var scene := (load("res://assets/models/%s.glb" % model) as PackedScene).instantiate()
-	var mesh: Mesh = (scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
+	var out := {}
+	for m: MeshInstance3D in scene.find_children("*", "MeshInstance3D", true, false):
+		out[String(m.name)] = m.mesh
 	scene.free()
+	return out
+
+
+## `spots` full of men of one kind: one draw call.
+static func block(mesh: Mesh, spots: Array, paint: Material, rng: RandomNumberGenerator) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
 	mm.use_colors = true  # without one of its own a soldier is multiplied by black
 	mm.mesh = mesh
-	mm.instance_count = count
+	mm.instance_count = spots.size()
+	for i in spots.size():
+		mm.set_instance_transform(i, spots[i])
+		mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), 0, 0))
+		mm.set_instance_color(i, Color.WHITE)
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = paint
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+## The ranks of one side, facing the middle: guards in front, then companies of swordsmen and guards, the archers behind.
+static func army(model: String, side: Vector3, count: int, seed_value: int) -> Node3D:
+	var root := Node3D.new()
+	root.name = model
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
+	var spots := {}
 	var i := 0
 	var row := 0
 	while i < count and row < 14:
@@ -71,19 +94,21 @@ static func army(model: String, side: Vector3, count: int, seed_value: int) -> M
 			var a := (float(k) / (files - 1) - 0.5) * 1.16
 			var p := side.rotated(Vector3.UP, a) * (r + rng.randf_range(-0.22, 0.22)) + Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2))
 			var b := Basis.looking_at(-p.normalized().rotated(Vector3.UP, rng.randf_range(-0.12, 0.12)), Vector3.UP).scaled(Vector3.ONE * rng.randf_range(0.94, 1.06))
-			mm.set_instance_transform(i, Transform3D(b, p))
-			mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), 0, 0))
-			mm.set_instance_color(i, Color.WHITE)
+			var kind := "archer" if row >= 4 else "swordsman" if (k / 9 + row) % 2 == 1 else "guard"
+			if row == 0:
+				kind += "_near"
+			if not spots.has(kind):
+				spots[kind] = []
+			spots[kind].append(Transform3D(b, p))
 			i += 1
 		row += 1
-	mm.visible_instance_count = i
-	var mi := MultiMeshInstance3D.new()
-	mi.name = model
-	mi.multimesh = mm
-	mi.material_override = ShaderMaterial.new()
-	mi.material_override.shader = load("res://shaders/army.gdshader")
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
+	var paint := ShaderMaterial.new()
+	paint.shader = load("res://shaders/army.gdshader")
+	root.set_meta("paint", paint)
+	var meshes := men(model)
+	for kind: String in spots:
+		root.add_child(block(meshes[kind], spots[kind], paint, rng))
+	return root
 
 
 ## Both armies with their standards.
@@ -104,8 +129,8 @@ static func armies(field: Node3D, count: int) -> Array:
 
 
 static func cheer(troops: Array, secs := 3.0) -> void:
-	for a: MultiMeshInstance3D in troops:
-		var m := a.material_override as ShaderMaterial
+	for a: Node3D in troops:
+		var m := a.get_meta("paint") as ShaderMaterial
 		var tw := a.create_tween()
 		tw.tween_method(func(t: float) -> void: m.set_shader_parameter("cheer", smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.7, 1.0, t))), 0.0, 1.0, secs)
 

@@ -105,9 +105,7 @@ static func wheel() -> Node3D:
 	disc.material = Battlefield.surface("dirt", 13.0, Color(0.62, 0.52, 0.44))
 	ground.mesh = disc
 	root.add_child(ground)
-	var scene := (load("res://assets/models/soldier_kaurava.glb") as PackedScene).instantiate()
-	var mesh: Mesh = (scene.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh
-	scene.free()
+	var meshes := WarField.men("soldier_kaurava")
 	var paint := ShaderMaterial.new()
 	paint.shader = load("res://shaders/army.gdshader")
 	var rng := RandomNumberGenerator.new()
@@ -124,21 +122,11 @@ static func wheel() -> Node3D:
 				if a < 5.0 / r:  # the way in
 					continue
 				var p := Vector3(cos(a), 0, sin(a)) * (r + deep * 1.25 + rng.randf_range(-0.12, 0.12))
-				spots.append(Transform3D(Basis.looking_at(-p.normalized() * (1.0 if ring < 2 else -1.0), Vector3.UP), p))
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		mm.use_colors = true
-		mm.mesh = mesh
-		mm.instance_count = spots.size()
-		for i in spots.size():
-			mm.set_instance_transform(i, spots[i].scaled_local(Vector3.ONE * 1.12))
-			mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), 0, 0))
-			mm.set_instance_color(i, Color.WHITE)
-		var mi := MultiMeshInstance3D.new()
-		mi.multimesh = mm
-		mi.material_override = paint
-		turn.add_child(mi)
+				spots.append(Transform3D(Basis.looking_at(-p.normalized() * (1.0 if ring < 2 else -1.0), Vector3.UP).scaled(Vector3.ONE * 1.12), p))
+		var kind: String = ["swordsman", "guard", "archer"][ring % 3]
+		if ring < 2:  # seen from close by, from the middle
+			kind += "_near"
+		turn.add_child(WarField.block(meshes[kind], spots, paint, rng))
 		if ring % 2 == 0:
 			for k in 6:
 				var flag := (load("res://assets/models/banner_red.glb") as PackedScene).instantiate() as Node3D

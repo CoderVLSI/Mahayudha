@@ -128,7 +128,7 @@ func words() -> void:
 				wrong.append(l[0])
 			for w: String in (l[2] if l.size() > 2 else "").split(" ", false):
 				var bits := w.replace("@", ":").split(":")
-				var who: String = bits[2] if bits[0] == "shot" and bits.size() > 2 else (bits[1] if ["draw", "loose", "kneel", "rise", "fall", "win", "go", "cast", "strike", "home", "to", "talk", "bless", "fold", "raise", "discus", "discus_end", "bed", "emerge", "stuck", "soul"].has(bits[0]) else "")
+				var who: String = bits[2] if bits[0] == "shot" and bits.size() > 2 else (bits[1] if ["draw", "loose", "kneel", "rise", "fall", "win", "go", "cast", "strike", "home", "leave", "to", "talk", "bless", "fold", "raise", "discus", "discus_end", "bed", "emerge", "stuck", "soul"].has(bits[0]) else "")
 				if not who.is_empty() and (not WarDays.NAMES.has(who) or not ResourceLoader.exists("res://assets/models/%s.glb" % who)):
 					wrong.append(w)
 				if bits[0] == "place" and not ["palace", "field", "wheel", "cosmos"].has(bits[1]):
@@ -145,6 +145,12 @@ func progress() -> void:
 	war.begin(0)
 	war.finish(false, 0.0)
 	ok(war.won == 0 and war.told.is_empty(), "a lost battle wins nothing")
+	war.begin(16)
+	var strong: float = war.foe_skill()
+	for i in 9:
+		war.finish(false, 0.0)
+	ok(is_equal_approx(war.foe_skill(), strong - 0.16) and war.won == 0, "a foe who keeps winning grows weaker, up to a point", war.foe_skill())
+	war.begin(0)
 	war.finish(true, 0.4)
 	ok(war.won == 1 and war.stars[0] == 2 and war.gift == "suryastra" and war.told == "after", "a won day opens the next and brings its astra")
 	war.begin(0)
@@ -317,15 +323,18 @@ func flow() -> void:
 
 func bots(days: PackedStringArray, n: int, level: int) -> void:
 	gs.difficulty = level
-	for d in days:
+	for day in days:  # "13.2" is the second battle of day 13
+		var d := day.get_slice(".", 0)
+		var fight := int(day.get_slice(".", 1)) - 1 if "." in day else 0
 		var won := 0
 		var secs := 0.0
 		var left := 0.0
 		for i in n:
 			seed(i * 77 + int(d))
 			war.won = int(d) - 1
-			war.astras = WarDays.FIRST_ASTRAS.duplicate()
-			war.begin(int(d) - 1)
+			war.astras = war.unlocked().slice(-5)  # what was won last
+			war._losses.clear()
+			war.begin(int(d) - 1, fight)
 			var mace: bool = war.battle()["hero"] == "bhima"
 			var a := await open("mace_duel" if mace else "arena", 240)
 			var p: Node = a.player_archer
@@ -359,8 +368,8 @@ func bots(days: PackedStringArray, n: int, level: int) -> void:
 						p.trigger_dodge()
 				await physics_frame
 			key(strafe, false)
-			var win: bool = war.won >= int(d)
+			var win: bool = gs.winner_id == "player"
 			won += int(win)
 			secs += t / n
 			left += (p.hp / p.max_hp if win else o.hp / o.max_hp) / n
-		print("DAY %s level %d: won %d of %d, %d s, the winner had %d%% left" % [d, level, won, n, secs, left * 100.0])
+		print("DAY %s level %d: won %d of %d, %d s, the winner had %d%% left" % [day, level, won, n, secs, left * 100.0])

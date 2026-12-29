@@ -13,6 +13,7 @@ var fight := 0
 var told := ""  # what the war screen has to tell next: "", "lead" or "after"
 var gift := ""  # astra won with the last battle
 var _worst := 3
+var _losses := {}  # battle -> how often it was lost since it was last won
 
 const CHAPTERS := [47, 72, 43, 42, 29, 47, 30, 28, 34, 42, 55, 20, 34, 27, 20, 24, 28, 78]
 var chapter := 1
@@ -78,18 +79,22 @@ func begin(d: int, f := 0) -> void:
 
 
 func foe_skill() -> float:
-	return clampf(float(battle()["skill"]) + [-0.22, 0.0, 0.25][clampi(get_node("/root/GameState").difficulty, 0, 2)], 0.0, 1.0)
+	var tired: float = minf(0.16, 0.04 * int(_losses.get(Vector2i(day, fight), 0)))  # a foe met again and again grows a little weaker
+	return clampf(float(battle()["skill"]) + [-0.22, 0.0, 0.25][clampi(get_node("/root/GameState").difficulty, 0, 2)] - tired, 0.0, 1.0)
 
 
 ## How hard the foe hits: the war is kind at first, and at full strength from its middle on.
 func foe_might() -> float:
-	return lerpf(0.42, 1.0, clampf(float(battle()["skill"]) / 0.5, 0.0, 1.0)) * [0.75, 1.0, 1.2][clampi(get_node("/root/GameState").difficulty, 0, 2)]
+	return lerpf(0.42, 0.95, clampf((foe_skill() if get_node("/root/GameState").difficulty == 1 else float(battle()["skill"])) / 0.5, 0.0, 1.0)) * [0.75, 1.0, 1.2][clampi(get_node("/root/GameState").difficulty, 0, 2)]
 
 
 ## Called once when a battle of the war ends. `health` is what the hero has left, 0 to 1.
 func finish(victory: bool, health: float) -> void:
+	var here := Vector2i(day, fight)
 	if not victory:
+		_losses[here] = int(_losses.get(here, 0)) + 1
 		return
+	_losses.erase(here)
 	_worst = mini(_worst, 3 if health >= 0.6 else (2 if health >= 0.3 else 1))
 	if fight + 1 < WarDays.DAYS[day]["battles"].size():
 		told = "lead"

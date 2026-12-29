@@ -1,76 +1,65 @@
-"""Foot soldiers for the armies in the distance: the owner's heroes, posed, thinned and given spear and shield.
+"""Foot soldiers for the armies: the owner's spearmen, archers and swordsmen of both sides, posed and thinned.
 
-blender -b --python-exit-code 1 --python tools/world/make_soldiers.py
-Colours are baked into the vertices (alpha 0 marks the spear, which the army shader raises), so a whole army is one draw call.
+python3 tools/world/make_soldiers.py --pack <folder with pandava_guard.glb ... kaurava_swordsman.glb>
+Writes godot/assets/models/soldier_pandava.glb and soldier_kaurava.glb, each with six meshes: guard, archer, swordsman
+for the far ranks and the same with _near for those in front. Colour is in the vertices (linear); 1 - alpha says how far
+a vertex goes up when the men cheer: all the way for the right hand and what it holds, a little for the arm.
+The originals have no clips and stand with their arms out, so they are posed here on their own MakeHuman bones.
 """
-import os, sys
+import argparse, math, os, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "characters"))
-import bpy
 import numpy as np
-from mathutils.kdtree import KDTree
-from PIL import Image
-from glbio import Writer
+from fit_story import thin
+from glbio import Writer, acc, joints, load
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")); HERO = os.path.join(ROOT, "godot/assets/models"); TEX = os.path.join(ROOT, "godot/assets/textures/heroes")
-SIDES = {"soldier_pandava": ("arjuna", (.20, .34, .62), "idle"), "soldier_kaurava": ("karna", (.58, .10, .08), "idle")}
-FLAT = {"w_gold": (.62, .44, .17), "gold": (.62, .44, .17), "w_silver": (.55, .56, .58), "w_dark": (.10, .08, .07), "w_gem": (.5, .1, .1), "leather": (.25, .14, .08), "wood": (.3, .2, .12), "feather": (.6, .58, .5)}
-BUDGET = 900
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")); MODELS = f"{ROOT}/godot/assets/models"
+FAR, NEAR = 1300, 3600
 
 
-def tube(a, b, r0, r1, n, col, alpha):
-    a, b = np.array(a, float), np.array(b, float); d = (b - a) / np.linalg.norm(b - a); s = np.cross(d, [1, 0, .3]); s /= np.linalg.norm(s); t = np.cross(d, s); P, C, I = [], [], []
-    for p, r in ((a, r0), (b, r1)):
-        for k in range(n): P.append(p + (s * np.cos(2 * np.pi * k / n) + t * np.sin(2 * np.pi * k / n)) * r); C.append((*col, alpha))
-    for k in range(n): m = (k + 1) % n; I += [(k, m, n + k), (m, n + m, n + k)]
-    return np.array(P), np.array(C), np.array(I)
+def rot(axis, deg):
+    a = math.radians(deg); c, s = math.cos(a), math.sin(a); return np.array({"x": [[1, 0, 0], [0, c, -s], [0, s, c]], "y": [[c, 0, s], [0, 1, 0], [-s, 0, c]], "z": [[c, -s, 0], [s, c, 0], [0, 0, 1]]}[axis])
 
 
-def disc(c, normal, r, n, col, rim):
-    c, d = np.array(c, float), np.array(normal, float); d /= np.linalg.norm(d); s = np.cross(d, [0, 1, 0]); s /= np.linalg.norm(s); t = np.cross(d, s); P, C, I = [c + d * .09], [(*rim, 1)], []
-    for q, h, k_ in ((.55, .06, col), (1, 0, rim)): P += [c + d * h + (s * np.cos(2 * np.pi * k / n) + t * np.sin(2 * np.pi * k / n)) * r * q for k in range(n)]; C += [(*k_, 1)] * n
-    for k in range(n): m = (k + 1) % n; I += [(0, 1 + k, 1 + m), (1 + k, 1 + n + k, 1 + m), (1 + m, 1 + n + k, 1 + n + m)]
-    return np.array(P), np.array(C), np.array(I)
+def turns(kind, side):
+    """World turns of upper arm, forearm and hand. The men face -Z; `side` is +1 for the arm on +X. A turn about +X lifts a hanging arm forward."""
+    down = lambda d: rot("z", -d * side)  # towards the body
+    right = {"guard": (down(16) @ rot("x", 8), down(10) @ rot("x", 52), np.eye(3)), "archer": (down(26), down(30) @ rot("x", 14), down(28)), "swordsman": (down(20) @ rot("x", 6), down(16) @ rot("x", 46), rot("x", 62))}
+    left = {"guard": (down(20) @ rot("x", 16), down(34) @ rot("x", 62), rot("x", 6)), "archer": (down(18) @ rot("x", 14), down(12) @ rot("x", 40), rot("x", 10)), "swordsman": (down(20) @ rot("x", 20), down(36) @ rot("x", 72), rot("x", 6))}
+    return right[kind] if side == RIGHT else left[kind]
 
 
-for name, (hero, cloth, clip) in SIDES.items():
-    bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=f"{HERO}/{hero}.glb"); arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
-    for tr in list(arm.animation_data.nla_tracks) if arm.animation_data else []: tr.mute = True
-    act = next(a for a in bpy.data.actions if a.name.split("_Arm")[0] == clip or a.name.startswith(clip)); arm.animation_data_create(); arm.animation_data.action = act; bpy.context.scene.frame_set(1)
-    pics = {k: np.asarray(Image.open(f"{TEX}/{hero}_{k}.jpg").convert("RGB"), float) / 255 for k in ("body", "face")}; dg = bpy.context.evaluated_depsgraph_get(); V, C, I = [], [], []; at = 0
-    hand = {b: np.array((arm.matrix_world @ arm.pose.bones[b].matrix).translation) for b in ("hand.R", "hand.L", "finger3_1.R")}
-    for o in [o for o in bpy.data.objects if o.type == "MESH" and any(m.type == "ARMATURE" for m in o.modifiers)]:
-        ev = o.evaluated_get(dg); me = ev.to_mesh(); me.calc_loop_triangles(); uv = me.uv_layers[0].data; M = ev.matrix_world; P = np.array([M @ v.co for v in me.vertices]); col = np.zeros((len(P), 3)); seen = np.zeros(len(P), bool); tris = []
-        for t in me.loop_triangles:
-            m = me.materials[t.material_index].name.split(".")[0] if me.materials else "w_gold"
-            if m in ("feather",): continue
-            tris.append(t.vertices[:])
-            for l, v in zip(t.loops, t.vertices):
-                if seen[v]: continue
-                seen[v] = True; k = m[2:]
-                if k in pics: im = pics[k]; u = uv[l].uv; col[v] = im[int((1 - u[1]) % 1 * (im.shape[0] - 1)), int(u[0] % 1 * (im.shape[1] - 1))]
-                else: col[v] = next((c for n, c in FLAT.items() if m.startswith(n)), (.5, .4, .3))
-        V.append(P); C.append(col); I.append(np.array(tris) + at); at += len(P)
-    V, C, I = np.vstack(V), np.vstack(C), np.vstack(I)
-    # skin and hair stay; pale and strongly coloured cloth takes the army's colour
-    sat = (C.max(1) - C.min(1)) / (C.max(1) + 1e-6); cool = (C[:, 2] > C[:, 0]) | (sat < .28) & (C.max(1) > .42) | (C[:, 0] > 2.4 * C[:, 1]); low = V[:, 2] < 1.18; k = (cool & low)[:, None] * .75; C = C * (1 - k) + (np.array(cloth) * (.45 + .9 * C.max(1, keepdims=True))) * k
-    me = bpy.data.meshes.new("s"); me.from_pydata(V.tolist(), [], I.tolist()); a = me.color_attributes.new("c", "FLOAT_COLOR", "POINT"); a.data.foreach_set("color", np.hstack([C, np.ones((len(C), 1))]).ravel().tolist()); ob = bpy.data.objects.new("s", me); bpy.context.collection.objects.link(ob)
-    w = ob.modifiers.new("w", "WELD"); w.merge_threshold = .004; r = ob.modifiers.new("r", "REMESH"); r.mode = "VOXEL"; r.voxel_size = .022; d = ob.modifiers.new("d", "DECIMATE"); d.ratio = .5
-    for _ in range(4):
-        bpy.context.view_layer.update(); ev = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()); m = ev.to_mesh(); m.calc_loop_triangles(); n = len(m.loop_triangles)
-        if abs(n - BUDGET) < 60: break
-        d.ratio = max(.001, d.ratio * BUDGET / n)
-    P = np.array([v.co for v in m.vertices]); T = np.array([t.vertices[:] for t in m.loop_triangles])
-    tree = KDTree(len(V)); [tree.insert(v, i) for i, v in enumerate(V)]; tree.balance()
-    col = np.array([np.median(C[[q[1] for q in tree.find_n(p, 24)]], 0) for p in P]); col = np.hstack([col, np.ones((len(col), 1))])
-    yup = lambda p: np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1); P = yup(P); h = {k: yup(v[None])[0] for k, v in hand.items()}; grip = (h["hand.R"] + h["finger3_1.R"]) / 2
-    fwd = -1.0  # the heroes face -Z
-    parts = [(P, col, T)]
-    s = grip + [0, 0, 0]; parts += [tube([s[0], .05, s[2]], [s[0], 2.25, s[2] - .10], .016, .014, 5, (.30, .19, .10), 0), tube([s[0], 2.25, s[2] - .10], [s[0], 2.52, s[2] - .112], .038, .002, 5, (.62, .62, .60), 0)]
-    l = h["hand.L"]; parts.append(disc([l[0] * 1.05, l[1] + .16, l[2] + .16 * fwd], [l[0] * .8, 0, fwd], .33, 12, cloth, (.55, .40, .17)))
-    at = 0; AP, AC, AI = [], [], []
-    for p, c, i in parts: AP.append(p); AC.append(c); AI.append(i + at); at += len(p)
-    AP, AC, AI = np.vstack(AP), np.vstack(AC), np.vstack(AI); N = np.zeros_like(AP); f = np.cross(AP[AI[:, 1]] - AP[AI[:, 0]], AP[AI[:, 2]] - AP[AI[:, 0]])
-    for k_ in range(3): np.add.at(N, AI[:, k_], f)
-    N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9; AP[:, 1] -= P[:, 1].min(); lin = np.where(AC[:, :3] <= .04045, AC[:, :3] / 12.92, ((AC[:, :3] + .055) / 1.055) ** 2.4)
-    out = Writer(); out.j["materials"] = [{"name": "army", "pbrMetallicRoughness": {}}]; pr = out.prim(AP, N, AI, 0); pr["attributes"]["COLOR_0"] = out.add(np.hstack([lin, AC[:, 3:]]).astype(np.float32), "VEC4", 34962)
-    out.j.update(meshes=[{"name": name, "primitives": [pr]}], nodes=[{"name": name, "mesh": 0}], scenes=[{"nodes": [0]}], scene=0); out.save(f"{HERO}/{name}.glb"); print("SOLDIER", name, len(AI), "triangles, height", AP[:len(P), 1].max().round(2), "grip", grip.round(2), "low", AP[:, 1].min().round(2))
+def soldier(path, kind):
+    global RIGHT
+    j, B = load(path); bind = joints(j, B); names = [j["nodes"][n]["name"] for n in j["skins"][0]["joints"]]; parent = {j["nodes"][c]["name"]: n["name"] for n in j["nodes"] if "name" in n for c in n.get("children", [])}
+    RIGHT = np.sign(bind["wrist.R"][0, 3]); R, T = {}, {}
+    for b in names:
+        p = parent.get(b); r, t = (R[p], T[p]) if p in R else (np.eye(3), None); s = b[-1]
+        for k, stem in enumerate((("upperarm01",), ("lowerarm01",), ("wrist",))):
+            if b.split(".")[0] in stem: r = turns(kind, np.sign(bind[b][0, 3]))[k]
+        o = bind[b][:3, 3]; T[b] = o if t is None else T[p] + R[p] @ (o - bind[p][:3, 3]); R[b] = r
+    V, N, C, M, A, I = [], [], [], [], [], []; at = 0
+    for n in j["nodes"]:
+        if "mesh" not in n: continue
+        for q in j["meshes"][n["mesh"]]["primitives"]:
+            a = q["attributes"]; P, Q = acc(j, B, a["POSITION"]).astype(float), acc(j, B, a["NORMAL"]).astype(float); W = acc(j, B, a["WEIGHTS_0"]).astype(float); W /= W.sum(1, keepdims=True); J = acc(j, B, a["JOINTS_0"]).astype(int)
+            c = acc(j, B, a["COLOR_0"]); c = c[:, :3].astype(float) / (1 if c.dtype.kind == "f" else np.iinfo(c.dtype).max); m = j["materials"][q["material"]]["pbrMetallicRoughness"]; c = c * np.array(m.get("baseColorFactor", [1, 1, 1, 1]))[:3]
+            X, Y, up = np.zeros_like(P), np.zeros_like(Q), np.zeros(len(P))
+            for k in range(4):
+                for b in np.unique(J[:, k]):
+                    r = J[:, k] == b; w = W[r, k, None]; name = names[b]; X[r] += w * ((P[r] - bind[name][:3, 3]) @ R[name].T + T[name]); Y[r] += w * (Q[r] @ R[name].T)
+                    if name.endswith(".R"): up[r] += w[:, 0] * (1 if name.startswith(("wrist", "finger", "metacarpal")) else .8 if name.startswith("lowerarm02") else .6 if name.startswith("lowerarm") else .3 if name.startswith("upperarm02") else 0)
+            V.append(X); N.append(Y); C.append(c); M.append(np.tile([m.get("metallicFactor", 1), m.get("roughnessFactor", 1)], (len(P), 1))); A.append(up); I.append(acc(j, B, q["indices"]).reshape(-1, 3).astype(int) + at); at += len(P)
+    V, N, C, M, A, I = map(np.concatenate, (V, N, C, M, A, I)); V[:, 1] -= V[:, 1].min(); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+    return V, N, C * (1 - .25 * M[:, :1]), M, A, I  # metal mirrors a darker world
+
+
+if __name__ == "__main__":
+    a = argparse.ArgumentParser(); a.add_argument("--pack", required=True); a.add_argument("--out", default=MODELS); a = a.parse_args()
+    for army in ("pandava", "kaurava"):
+        w = Writer(); w.j.update(materials=[{"name": "army", "pbrMetallicRoughness": {}}], meshes=[], nodes=[])
+        for kind in ("guard", "archer", "swordsman"):
+            V, N, C, M, A, I = soldier(f"{a.pack}/{army}_{kind}.glb", kind)
+            for tail, want in (("", FAR), ("_near", NEAR)):
+                t = thin(["x", V, N, C, M], I, want, (.5, .5, .5, 0, 0)); u, r = np.unique(t, return_inverse=True); p = w.prim(V[u], N[u], r.reshape(-1, 3), 0); p["attributes"]["COLOR_0"] = w.add(np.hstack([C[u], 1 - A[u, None]]).astype(np.float32), "VEC4", 34962)
+                w.j["nodes"].append({"name": kind + tail, "mesh": len(w.j["meshes"])}); w.j["meshes"].append({"name": kind + tail, "primitives": [p]}); print(army, kind + tail, len(t), "of", len(I), "triangles, height", V[:, 1].max().round(2))
+        w.j.update(scenes=[{"nodes": list(range(len(w.j["nodes"])))}], scene=0); w.save(f"{a.out}/soldier_{army}.glb")

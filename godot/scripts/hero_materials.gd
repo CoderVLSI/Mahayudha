@@ -7,7 +7,7 @@ const TEX := "res://assets/textures/heroes/"
 const HEROES := ["arjuna", "karna", "bhishmacharya", "dronacharya", "kripacharya", "ashwatthama", "bhima", "duryodhana"]
 ## Stand-ins borrow these texture sets; only their body colour map is their own.
 ## The story's people carry their paint in vertex colours, and metallic and roughness in UV (tools/characters/fit_story.py).
-const PAINTED := ["krishna", "abhimanyu", "yudhishthira", "nakula", "sahadeva", "sanjaya", "dhritarashtra"]
+const PAINTED := ["krishna", "abhimanyu", "yudhishthira", "nakula", "sahadeva", "sanjaya", "dhritarashtra", "iravan", "uttara", "yuyutsu", "chekitana"]
 const BORROWS := {"bhima": "ashwatthama", "duryodhana": "karna"}
 ## Albedo multipliers. Bhishma's near-white outfit is held back so sunlight does not clip it.
 const BODY_TINT := {"bhishmacharya": Color(0.66, 0.67, 0.70)}
