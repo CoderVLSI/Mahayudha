@@ -26,7 +26,7 @@ Last updated 2026-12-29. Read this first, then `README.md`.
 The owner asked for the whole war, all 18 days, with cutscenes and the complete Gita, and then: "First, focus on building the first 5 days."
 
 - `scripts/war_days.gd` holds all 19 chapters (18 days and the night after): story, battles, rules, prizes. `READY := 5` says how many can be played. The later ones are written and checked for valid names, but their scenes have no shot directions yet and their battles have not been balanced. To open a day: add directions, run the bots (below), raise `READY`.
-- `scripts/cutscene.gd` plays the story with the real heroes, chariots and armies. A line is `[speaker, words, direction]`; the list of directions is at the top of the file. A voice file `assets/audio/voices/story_<day>_<part>_<line>.mp3` (for example `story_01_before_03.mp3`) is played if it exists. A person who has a model `assets/models/<id>.glb` appears on the field once they are given a side there; without one they are only heard.
+- `scripts/cutscene.gd` plays the story with the real heroes, chariots and armies. A line is `[speaker, words, direction]`; the list of directions is at the top of the file. A line with a voice file (`WarDays.voice_file`: named by speaker and words, so scenes can grow) is heard. A person who has a model `assets/models/<id>.glb` appears on the field once they are given a side there; without one they are only heard.
 - `scripts/war_field.gd`: light for each hour, the two armies (one draw call each), arrow storms, the vision of the Vishvarupa.
 - `autoload/campaign.gd`: progress, stars, astras won, Gita bookmarks (`user://campaign.cfg`). `foe_might()` makes early foes hit softer.
 - `scripts/war.gd` is the map of the war; `scripts/gita.gd` the reader: 700 verses, Sanskrit, transliteration, plain English, Besant 1922, Hindi, word by word. The credit to readgita.com (https://readgita.com, CC BY 4.0) must stay on that screen. Sources: `assets/gita/CREDITS.txt`.
@@ -36,7 +36,8 @@ The owner asked for the whole war, all 18 days, with cutscenes and the complete 
 - Krishna, Yudhishthira and Nakula act in days 1 to 5. Sahadeva and Abhimanyu are ready but not in a scene yet; Abhimanyu borrows Arjuna's bow and arrows (`HeroRig.LENDS`) until his own arrive, and is not playable before day 13 is built.
 - Krishna speaks the Gita verses on the field (`WarDays.verse_voice`); the Vishvarupa is his own model, nine times as large (`WarField.universal_form`); the discus is made in code (`WarField.discus`).
 - Codex makes the other missing people from `3D_models.md` on the branch `codex-3d-models`. The owner has their own Bhima and Duryodhana and will send them.
-- Voices: the ElevenLabs key is a network secret of the environment (host api.elevenlabs.io). On 2026-12-29 the plan had 609 characters left until about 2027-01-06; the whole story is about 14,500 characters. Ask before spending.
+- Voices: the ElevenLabs key is a network secret of the environment (host api.elevenlabs.io). `python3 tools/audio/story_voices.py --day 1` lists the lines still silent and their price; `--only "2.3|part of a line" --spend N` makes them. On 2026-12-29 the owner let me spend the last 609 credits: all 25 spoken lines of day 1 are voiced, for about 577. `eleven_v4_turbo` cost 0.2 credits a character (measured; the counter lags by minutes). Without `--spend` the tool prints what the rest of the story needs; the plan refills about 2027-01-06. Ask before spending again.
+- The opening of day 1 plays in the palace of Hastinapura: `scripts/palace.gd` (hall high above the field, directions `place:palace` / `place:field`, shots `hall`, `throne`, `sight`). `tools/world/make_palace.py` builds the hall in Blender and bakes its light, `finish_palace.py` cleans the picture. Dhritarashtra and Sanjaya are stand-ins made from the owner's Yudhishthira by `tools/characters/elders.py`; Codex's `dhritarashtra.glb` and `sanjaya.glb` replace them when they come. Outside the palace Sanjaya is only a voice (`WarDays.PALACE`).
 
 ### Tests (all pass)
 
@@ -61,7 +62,7 @@ Balance on Normal, bot with a wandering aim that never picks up new astras: days
 
 ### Android APK
 
-- `scripts/build_android.sh --release` with the release keystore variables pointing at a debug key gives a fast build for testing. Version 1.8.0 (code 8) was built this way; the arm64-only file is 130 MB (`architectures/x86_64=false` for that build only).
+- `scripts/build_android.sh --release` with the release keystore variables pointing at a debug key gives a fast build for testing. Version 1.9.0 (code 9) was built this way; the arm64-only file is 130 MB (`architectures/x86_64=false` for that build only).
 - Cloud container without the Android SDK: `apt-get install apksigner adb zipalign`, then a folder with `platform-tools/adb` and `build-tools/34.0.0/apksigner` as links serves as `ANDROID_HOME` and as `android_sdk_path` in the editor settings.
 - The debug key is not in the repo, and each container makes its own. Android refuses an update signed with another key: uninstall the old game first.
 - To see what a phone will draw: unzip `assets/` from the APK and run it with `--display-driver x11 --rendering-driver opengl3_es` (needs `libegl1 libegl-mesa0 libgles2`). Desktop OpenGL cannot read the APK's ETC2 textures and shows them black or missing.

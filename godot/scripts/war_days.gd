@@ -22,10 +22,15 @@ const NAMES := {
 	"sanjaya": "Sanjaya", "krishna": "Krishna", "yudhishthira": "Yudhishthira", "abhimanyu": "Abhimanyu", "vyasa": "Vyasa",
 	"arjuna": "Arjuna", "karna": "Karna", "bhishmacharya": "Bhishma", "dronacharya": "Drona", "kripacharya": "Kripa",
 	"ashwatthama": "Ashwatthama", "bhima": "Bhima", "duryodhana": "Duryodhana", "nakula": "Nakula", "sahadeva": "Sahadeva",
+	"dhritarashtra": "Dhritarashtra",
 }
+
+## They are in the palace, far from the war: on the field Sanjaya is only a voice.
+const PALACE := ["sanjaya", "dhritarashtra"]
 
 ## Verses as they are spoken in the scenes, where the reader's plain English only reports them.
 const SPOKEN := {
+	"1.1": "On the field of dharma, on the field of the Kurus, they gathered, eager for battle. My sons, and the sons of Pandu: what did they do, Sanjaya?",
 	"2.3": "Do not give way to weakness, Partha. It does not suit you. Shake off this faint heart, and stand up, scorcher of foes!",
 	"2.20": "The Self is never born, and it never dies. Unborn, eternal, ancient, it is not killed when the body is killed.",
 	"4.7": "Whenever dharma fades, Bharata, and adharma rises, I bring myself forth into the world.",
@@ -40,7 +45,12 @@ const DAYS: Array[Dictionary] = [
 		"title": "The Song of the Lord", "book": "Bhishma Parva", "verse": "1.47", "gift": "suryastra",
 		"about": "Two armies wait on the field of Kurukshetra. Between them, Arjuna sees who he must fight, and lays down his bow.",
 		"before": [
-			["sanjaya", "O King, you cannot see the field, so Vyasa has given me the sight to see it for you. Eleven armies stand for your sons. Seven stand for the sons of Pandu.", "shot:field cheer"],
+			["dhritarashtra", "How quiet the palace is. Have they all gone to the field, Sanjaya?", "place:palace shot:hall"],
+			["sanjaya", "All of them, O King. Your sons, and your brother's sons.", "shot:close@sanjaya"],
+			["dhritarashtra", "Vyasa offered my blind eyes sight for this war. I refused. I will not watch my family die. He gave it to you. See for me.", "shot:throne@dhritarashtra"],
+			["@", "1.1", "shot:close@dhritarashtra"],
+			["sanjaya", "I see it as if I stood there, O King. Eleven armies for your sons. Seven for the sons of Pandu.", "shot:sight@sanjaya"],
+			["sanjaya", "Each waits for the other to begin.", "place:field shot:field cheer"],
 			["sanjaya", "Before the first arrow, Yudhishthira put down his weapons and walked alone into our ranks. He touched the feet of Bhishma, of Drona and of Kripa, and asked their leave to fight them. They blessed him.", "shot:two@yudhishthira to:bhishmacharya go:yudhishthira:4.4 fold:yudhishthira light:morning"],
 			["arjuna", "Krishna, drive my chariot between the two armies. Let me see who has come to die here.", "shot:over@arjuna to:krishna home:yudhishthira"],
 			["sanjaya", "He looked, and saw grandfathers, teachers, uncles, brothers, sons and friends, on both sides.", "shot:red"],
@@ -463,7 +473,17 @@ static func label(i: int) -> String:
 
 ## Who says a verse of the Gita. All but a few of those shown are Krishna's own words.
 static func verse_voice(ref: String) -> String:
-	return {"1.47": "", "18.73": "arjuna", "18.78": "sanjaya"}.get(ref, "krishna")
+	return {"1.1": "dhritarashtra", "1.47": "", "18.73": "arjuna", "18.78": "sanjaya"}.get(ref, "krishna")
+
+
+## The words that are heard in a line.
+static func heard(l: Array, english := "") -> String:
+	return SPOKEN.get(l[1], english) if l[0] == "@" else l[1]
+
+
+## The name of a line's voice file: by its words, so that a scene can grow without mixing them up.
+static func voice_file(speaker: String, words: String) -> String:
+	return "story_%s_%s" % [speaker, words.md5_text().left(8)]
 
 
 static func portrait(who: String) -> Texture2D:

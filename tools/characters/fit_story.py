@@ -1,6 +1,7 @@
 """Fit the owner's story people (Krishna, Abhimanyu, Yudhishthira, Nakula, Sahadeva) onto the game's hero skeleton.
 
 python3 tools/characters/fit_story.py --pack <folder with the original GLBs> [--only krishna]
+Dhritarashtra and Sanjaya are made from Yudhishthira with the dyes, beard, turban and beads of elders.py.
 then, for all but Abhimanyu:  blender -b --factory-startup -P tools/characters/story_clips.py -- godot/assets/models/krishna.glb ...
 Needs numpy, scipy, trimesh, embreex, meshoptimizer.
 
@@ -14,15 +15,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import meshoptimizer as mo
 import trimesh
+import elders
 from fit_warriors import arc, smooth, strap
 from glbio import Writer, acc, joints, load
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")); MODELS = f"{ROOT}/godot/assets/models"
-PEOPLE = {"krishna": {}, "abhimanyu": {"quiver": True}, "yudhishthira": {"beard": .93}, "nakula": {}, "sahadeva": {"beard": .42}}
+PEOPLE = {"krishna": {}, "abhimanyu": {"quiver": True}, "yudhishthira": {"beard": .93}, "nakula": {}, "sahadeva": {"beard": .42}, **elders.LOOKS}  # the last two are made from another, see elders.py
 SKIN = ("skin", "Kshatriya")
 CLOAK = ("Cape", "Uttariya")  # hang from the shoulders; below the waist they swing with the rear sash
-LIPS = {"krishna": (.30, .085, .13), "abhimanyu": (.36, .105, .068), "yudhishthira": (.27, .075, .055), "nakula": (.37, .10, .068), "sahadeva": (.30, .085, .058)}  # linear RGB
-TARGET = {"Body": 34000, "Gaze": 3600}  # triangles; anything else keeps SHARE of itself
+LIPS = {"krishna": (.30, .085, .13), "abhimanyu": (.36, .105, .068), "yudhishthira": (.27, .075, .055), "nakula": (.37, .10, .068), "sahadeva": (.30, .085, .058), "dhritarashtra": (.23, .085, .075), "sanjaya": (.27, .085, .060)}  # linear RGB
+TARGET = {"Body": 34000, "Gaze": 3600, **{k: 99999 for k in elders.KEEP}}  # triangles; anything else keeps SHARE of itself
 SHARE = .30
 ARMOUR = ("Cuirass", "Dharma", "Dhoti", "Pitambara", "Silk", "Ivory dhoti", "Pauldrons", "Kamarband", "Belt", "Rajata", "Sun guards", "Cape")  # skin right under these goes
 
@@ -47,15 +49,15 @@ def repaint(who, P, N, C):
     if beard: m = np.maximum(m, (smooth(1.56, 1.585, y) * smooth(1.725, 1.70, y) * (y > 1.55) * (z < .03))[:, None])
     C = C * (1 - m) + skin * [.97, .92, .92] * m
     if beard:
-        line = np.interp(x, [0, .018, .030, .045, .058, .070, .080], [1.6335, 1.6345, 1.646, 1.658, 1.676, 1.705, 1.725]); goatee = np.interp(x, [0, .006, .012], [1, .8, 0]) * smooth(1.641, 1.636, y)
+        line = np.interp(x, [0, .018, .030, .045, .058, .070, .080], [1.6335, 1.6345, 1.646, 1.658, 1.676, 1.705, 1.725]); goatee = np.interp(x, [0, .006, .012], [1, .8, 0]) * smooth(1.641, 1.636, y) * smooth(1.572, 1.604, y)
         b = smooth(line + .006, line - .005, y) * smooth(1.572, 1.604, y - .25 * np.clip(-z - .06, 0, 1) * 0) * (z < .035); b = np.maximum(b, goatee) * beard
-        lip = smooth(1.664, 1.661, y) * smooth(.030, .026, x) * smooth(1.6385, 1.6405, y) * (z < -.05); b = b * (1 - lip); C = C * (1 - b[:, None]) + np.array([.022, .013, .010]) * b[:, None]
+        lip = smooth(1.664, 1.661, y) * smooth(.030, .026, x) * smooth(1.6385, 1.6405, y) * (z < -.05); b = b * (1 - lip); C = C * (1 - b[:, None]) + np.array(PEOPLE[who].get("hair", [.022, .013, .010])) * b[:, None]
     w = .0245; up = 1.6487 + .0102 * np.sqrt(np.clip(1 - (x / w) ** 2, 0, 1)) - .0016 * np.exp(-(x / .004) ** 2); lo = 1.6487 - .0098 * np.sqrt(np.clip(1 - (x / (w * .92)) ** 2, 0, 1))
     k = smooth(up + .0016, up - .0010, y) * smooth(lo - .0018, lo + .0012, y) * smooth(w + .001, w - .003, x) * front; tint = np.array(LIPS[who]) * (1 - .12 * smooth(1.6487, 1.652, y))[:, None]; k = (k * .85)[:, None]
     return C * (1 - k) + tint * k
 
 
-def gather(j, B):
+def gather(j, B, who=""):
     """One entry per object: position, normal, linear colour, (metallic, roughness), joints, weights, triangles, is skin."""
     out = []
     for n in j["nodes"]:
@@ -64,6 +66,8 @@ def gather(j, B):
         for p in j["meshes"][n["mesh"]]["primitives"]:
             m = j["materials"][p["material"]]; r = m["pbrMetallicRoughness"]; a = p["attributes"]; P, N = (acc(j, B, a[k]).astype(float) for k in ("POSITION", "NORMAL")); C = np.ones((len(P), 3))
             if "COLOR_0" in a: c = acc(j, B, a["COLOR_0"]); C = c[:, :3].astype(float) / (1 if c.dtype.kind == "f" else np.iinfo(c.dtype).max)
+            new = elders.dye(who, n["name"], m["name"])
+            if new: r = {"baseColorFactor": [*new[0], 1], "metallicFactor": new[1], "roughnessFactor": new[2]}
             C = C * np.array(r.get("baseColorFactor", [1, 1, 1, 1]))[:3]; W = acc(j, B, a["WEIGHTS_0"]); W = W.astype(float); W /= W.sum(1, keepdims=True); I = acc(j, B, p["indices"]).reshape(-1, 3).astype(int)
             parts.append((P, N, C, np.tile([r.get("metallicFactor", 1.0), r.get("roughnessFactor", 1.0)], (len(P), 1)), acc(j, B, a["JOINTS_0"]).astype(int), W, I + base, np.full(len(P), any(s in m["name"] for s in SKIN)))); base += len(P)
         out.append([n["name"]] + [np.concatenate(x) for x in zip(*parts)])
@@ -118,7 +122,7 @@ def fit(P, N, X, bones, S, D):
 
 
 def build(who, pack, out):
-    j, B = load(f"{pack}/{who}.glb"); src = joints(j, B); sn = [j["nodes"][n]["name"] for n in j["skins"][0]["joints"]]; dj, dB = load(f"{MODELS}/arjuna.glb"); bind = joints(dj, dB); bones = [dj["nodes"][n]["name"] for n in dj["skins"][0]["joints"]]; bi = {b: i for i, b in enumerate(bones)}
+    j, B = load(f"{pack}/{PEOPLE[who].get('from', who)}.glb"); src = joints(j, B); sn = [j["nodes"][n]["name"] for n in j["skins"][0]["joints"]]; dj, dB = load(f"{MODELS}/arjuna.glb"); bind = joints(dj, dB); bones = [dj["nodes"][n]["name"] for n in dj["skins"][0]["joints"]]; bi = {b: i for i, b in enumerate(bones)}
     D = {b: m[:3, 3] for b, m in bind.items()}; mp = bone_map(); S = {}
     for s in sn:
         t = mp.get(s, "torso"); S.setdefault(t, src[s][:3, 3])
@@ -127,7 +131,9 @@ def build(who, pack, out):
         for s in "LR": S[f"{k}.{s}"] = src[{"upperarm": "upperarm01", "forearm": "lowerarm01", "thigh": "upperleg01", "shin": "lowerleg01"}[k] + "." + s][:3, 3]
     for s in "LR": S[f"hand.{s}"] = src[f"wrist.{s}"][:3, 3]; S[f"clavicle.{s}"] = src[f"clavicle.{s}"][:3, 3]
     S["neck"] = src["neck01"][:3, 3]; S["head"] = src["head"][:3, 3]
-    objs = gather(j, B); full = sum(len(o[7]) for o in objs); body = next(o for o in objs if o[0] == "Body"); body[3] = repaint(who, body[1], body[2], body[3]); vis = seen(objs); groups = {True: [], False: []}; hidden = 0; TORSO = []
+    objs = gather(j, B, who); full = sum(len(o[7]) for o in objs); body = next(o for o in objs if o[0] == "Body"); body[3] = repaint(who, body[1], body[2], body[3]) * PEOPLE[who].get("tint", 1)
+    if who in elders.LOOKS: objs = elders.disguise(who, objs, sn)
+    vis = seen(objs); groups = {True: [], False: []}; hidden = 0; TORSO = []
     for o, v in zip(objs, vis):
         name, P, N, C, MR, J, W, I, skin = o; hidden += int((~v).sum()); I = I[v]; X = np.zeros((len(P), len(bones))); tor = np.zeros(len(P))
         for k in range(4):

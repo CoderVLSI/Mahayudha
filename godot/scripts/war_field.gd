@@ -14,6 +14,7 @@ const LIGHTS := {
 	"dusk": {"sun": Color(1.0, 0.62, 0.34), "power": 1.55, "high": 12.0, "air": Color(0.46, 0.45, 0.60), "fill": 0.44, "fog": Color(0.72, 0.38, 0.22), "haze": 0.0055, "set": 1.0, "tone": Color.WHITE, "night": 0.0},
 	"storm": {"sun": Color(0.70, 0.76, 0.90), "power": 0.75, "high": 34.0, "air": Color(0.46, 0.51, 0.62), "fill": 0.50, "fog": Color(0.33, 0.35, 0.40), "haze": 0.0085, "set": 0.0, "tone": Color(0.34, 0.38, 0.47), "night": 0.0},
 	"night": {"sun": Color(0.52, 0.64, 1.0), "power": 0.65, "high": 36.0, "air": Color(0.26, 0.32, 0.54), "fill": 0.55, "fog": Color(0.05, 0.06, 0.12), "haze": 0.0075, "set": 0.0, "tone": Color(0.5, 0.5, 0.6), "night": 1.0},
+	"palace": {"sun": Color(1.0, 0.88, 0.72), "power": 0.70, "high": 32.0, "air": Color(0.56, 0.52, 0.52), "fill": 0.42, "fog": Color(0.30, 0.20, 0.14), "haze": 0.0, "set": 0.3, "tone": Color.WHITE, "night": 0.0},
 	"vision": {"sun": Color(1.0, 0.72, 0.36), "power": 0.9, "high": 20.0, "air": Color(0.42, 0.34, 0.56), "fill": 0.42, "fog": Color(0.10, 0.05, 0.12), "haze": 0.004, "set": 0.0, "tone": Color(0.4, 0.3, 0.5), "night": 1.0},
 }
 

@@ -7,11 +7,12 @@ extends "res://scripts/arena.gd"
 ##   volley, volley_red, fire_red, cheer, conch, thunder, quake, vision, vision_end
 ##   light:dusk    the hour changes          draw:x  loose:x  kneel:x  rise:x  fall:x  go:x:metres
 ##   cast:x:astra  strike:x:blow             win:x           home:x (back to their place)
+##   place:palace  place:field              where the scene is (the camera shots hall, throne and sight are in the palace)
 ##   to:x          who the line, or the person in the picture, is turned to
 ##   talk:x  bless:x  raise:x  fold:x            what the hands of someone unarmed do; a speaker talks anyway
 ##   discus:x  discus_end:x                  the Sudarshana in the right hand
 ## Without one, the camera finds its own shots. A tap goes on, SKIP leaves, and a line waits for its
-## voice if assets/audio/voices/story_<day>_<part>_<line>.mp3 exists.
+## voice if assets/audio/voices/<WarDays.voice_file()>.mp3 exists.
 
 const RED_SIDE := ["bhishmacharya", "dronacharya", "kripacharya", "karna", "ashwatthama", "duryodhana"]
 const FACE_SHOTS := ["close", "over", "low", "medium"]
@@ -42,6 +43,8 @@ var _shake := 0.0
 var _omen: Node3D = null
 var _fill: OmniLight3D  # what a film crew holds up beside the lens
 var _discs := {}
+var _place := "field"
+var _palace: Palace
 var _verse_words := 0.0  # how long the voice of a verse goes on
 var _ready_to_play := false
 var _leaving := false
@@ -108,6 +111,8 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	if _audio and _audio._music:  # skipped while someone spoke
+		_audio._music.volume_db = -9.0
 	super()
 	get_tree().quit_on_go_back = true
 
@@ -135,8 +140,10 @@ func _cast(b: Dictionary) -> Array:
 			named.append_array(w.replace("@", ":").split(":").slice(1))
 		for n: String in named:
 			var id := model_of(n)
-			if not id.is_empty() and not out.has(id) and out.size() < 5:
+			if not id.is_empty() and not WarDays.PALACE.has(id) and not out.has(id) and out.size() < 5:
 				out.append(id)
+	if lines.any(func(l: Array) -> bool: return l.size() > 2 and "place:palace" in l[2]):
+		out.append_array(WarDays.PALACE.filter(func(id: String) -> bool: return not model_of(id).is_empty()))
 	return out
 
 
@@ -158,6 +165,10 @@ func _bring_cast(ids: Array) -> void:
 		await get_tree().process_frame
 	var count := {true: 0, false: 0}
 	for id: String in ids:
+		if WarDays.PALACE.has(id):
+			_seat(id)
+			await get_tree().process_frame
+			continue
 		var red: bool = RED_SIDE.has(id)
 		var spot: Array = SPOTS[mini(count[red], SPOTS.size() - 1)]
 		count[red] += 1
@@ -183,6 +194,48 @@ func _bring_cast(ids: Array) -> void:
 	_models.clear()
 	for id: String in _actors:
 		_actors[id]["face"] = _opposite(id)
+
+
+## In the palace: the king on his throne, Sanjaya before him.
+func _seat(id: String) -> void:
+	if _palace == null:
+		_palace = Palace.new()
+		add_child(_palace)
+	var rig := HeroRig.new()
+	add_child(rig)
+	rig.setup(id)
+	var spot: Array = Palace.SPOTS[id]
+	rig.position = Palace.AT + spot[0]
+	rig.rotation.y = float(spot[1]) + PI
+	var ahead := Vector3(sin(spot[1]), 0, cos(spot[1]))
+	var king := id == "dhritarashtra"
+	_actors[id] = {"rig": rig, "mace": false, "red": king, "now": 1.32 if king else 1.70, "face": rig.position + ahead * 4.0, "goal": rig.position, "home": rig.position, "draw": -1.0, "aim": ahead}
+	if king:
+		rig.set_state("sit")
+	else:
+		rig.add_child(Palace.shade(0.55))
+
+
+## Is this person where the scene is now?
+func _here(id: String) -> bool:
+	return WarDays.PALACE.has(id) == (_place == "palace")
+
+
+func _go_to(place: String) -> void:
+	_place = place
+	var inside := place == "palace"
+	for id: String in _actors:
+		_actors[id]["rig"].visible = _here(id)
+	for t: Node3D in _troops:
+		t.visible = not inside
+	if _palace:
+		_palace.visible = inside
+	sun_light.shadow_enabled = not inside
+	WarField.light(self, "palace" if inside else _light)
+	if inside or _black.color.a > 0.5:
+		return
+	_black.color.a = 1.0
+	create_tween().tween_property(_black, "color:a", 0.0, 1.1)
 
 
 ## After a battle the beaten man is on his knees, or on the ground.
@@ -315,7 +368,7 @@ func _next() -> void:
 	_who.visible = not is_verse
 	_words.visible = not is_verse
 	_line_len = (3.2 if is_verse else 1.7) + words.length() * 0.056
-	var clip := "res://assets/audio/voices/story_%02d_%s_%02d.mp3" % [_war_state.day + 1, part, at + 1]
+	var clip := "res://assets/audio/voices/%s.mp3" % WarDays.voice_file(voice_of(l), words)
 	if ResourceLoader.exists(clip):
 		_voice.stream = load(clip)
 		_voice.play()
@@ -394,7 +447,10 @@ func _go(scene: String) -> void:
 
 func _direct(l: Array) -> void:
 	var who := model_of(voice_of(l))
-	if not _actors.has(who):
+	for w: String in (l[2] if l.size() > 2 else "").split(" ", false):
+		if w.begins_with("place:"):
+			_go_to(w.trim_prefix("place:"))
+	if not _actors.has(who) or not _here(who):
 		who = ""
 	if not who.is_empty() and who != _speaker:
 		_partner = _speaker if not _speaker.is_empty() else _other(who)
@@ -412,6 +468,8 @@ func _direct(l: Array) -> void:
 			var s := w.trim_prefix("shot:").split("@")
 			shot = s[0]
 			about = s[1] if s.size() > 1 else about
+		elif w.begins_with("place:"):
+			pass
 		elif w.begins_with("to:"):
 			turned = w.trim_prefix("to:")
 		else:
@@ -426,17 +484,19 @@ func _direct(l: Array) -> void:
 			shot = FACE_SHOTS[_faces % FACE_SHOTS.size()]
 			_faces += 1
 	if about.is_empty():
-		about = _actors.keys()[0]
+		about = _actors.keys().filter(_here)[0]
 	if _actors.has(turned):
 		_partner = turned
 		_actors[about]["face"] = _actors[turned]["rig"].position
 		_actors[turned]["face"] = _actors[about]["rig"].position
 	for id: String in _actors:  # listeners turn to the speaker, the speaker to whom they answer
-		if who.is_empty():
+		if who.is_empty() or not _here(id):
 			continue
 		var other := _partner if id == who else who
 		if other != id and _actors.has(other):
 			_actors[id]["face"] = _actors[other]["rig"].position
+	if shot == "sight":  # turned away from the throne, towards what only they can see
+		_actors[about]["face"] = _actors[about]["rig"].position + Vector3(-0.25, 0, 1) * 6.0
 	_cut(shot, about)
 	for d: String in doing:
 		_do(d.split(":"))
@@ -444,7 +504,7 @@ func _direct(l: Array) -> void:
 
 func _other(id: String) -> String:
 	for o: String in _actors:
-		if o != id and _actors[o]["red"] != _actors[id]["red"]:
+		if o != id and _here(o) and _actors[o]["red"] != _actors[id]["red"]:
 			return o
 	return ""
 
@@ -460,7 +520,8 @@ func _cut(shot: String, about: String) -> void:
 		var to: Vector3 = a["face"] - a["rig"].position
 		to.y = 0.0
 		_frozen[id] = {"p": a["goal"], "f": to.normalized() if to.length() > 0.1 else a["aim"]}
-		a["rig"].rotation.y = lerp_angle(a["rig"].rotation.y, atan2(-to.x, -to.z), 0.75)  # the cut hides the turn
+		if a["rig"]._state != "sit":
+			a["rig"].rotation.y = lerp_angle(a["rig"].rotation.y, atan2(-to.x, -to.z), 0.75)  # the cut hides the turn
 
 
 func _do(d: PackedStringArray) -> void:
@@ -569,8 +630,11 @@ func _process(delta: float) -> void:
 		return
 	_shot_t += delta
 	_line_t += delta
+	if _audio._music and _line_t > 0.1:  # the music steps back when someone speaks
+		_audio._music.volume_db = move_toward(_audio._music.volume_db, -19.0 if _voice.playing else -9.0, delta * 14.0)
 	for id: String in _actors:
-		_drive(id, delta)
+		if _here(id):
+			_drive(id, delta)
 	_shoot(delta)
 	_update_sky_mood(delta)
 	if _leaving:
@@ -609,7 +673,7 @@ func _drive(id: String, delta: float) -> void:
 	if not a.has("tall"):
 		a["tall"] = crown
 		a["now"] = crown
-	var down: bool = rig._state in ["stun", "death"]
+	var down: bool = rig._state in ["stun", "death", "sit"]
 	a["now"] = lerpf(a["now"], crown if down else float(a["tall"]), 1.0 - exp(-4.0 * delta))
 	if a["mace"]:
 		(rig as MaceRig).advance(delta, local, false, look)
@@ -660,6 +724,12 @@ func _frame() -> Array:
 		"blue", "red":
 			var d := WarField.BLUE * (1.0 if _shot == "blue" else -1.0)
 			return [d * 24.0 + WarField.ALONG * (-9.0 + 0.55 * t) + up * 2.3, d * 40.0 + WarField.ALONG * (0.5 + 0.55 * t) + up * 2.3, 40.0]
+		"hall":  # up the carpet towards the throne
+			return [Palace.AT + Vector3(0.9 - 0.05 * t, 1.75, 8.6 - 0.42 * t), Palace.AT + Vector3(-0.1, 1.95, -5.5), 46.0]
+		"throne":
+			return [Palace.AT + Vector3(1.05 - 0.05 * t, 0.95, -2.35 - 0.04 * t), Palace.AT + Vector3(-0.06, 1.52, -5.5), 40.0]
+		"sight":  # Sanjaya, with the king behind him
+			return [s + Vector3(-0.44, h - 0.05, 2.2 - 0.04 * t), s + Vector3(-0.30, h - 0.22, 0), 38.0]
 		"sky":
 			return [WarField.ALONG * -13.0 + up * 1.4, WarField.BLUE * -4.0 + WarField.ALONG * 8.0 + up * (9.5 - 0.25 * t), 58.0]
 		"vision":

@@ -57,7 +57,7 @@ func setup(hero: String) -> bool:
 	materials = HeroMaterials.apply(inst, hero)
 	for n in inst.find_children("*", "MeshInstance3D", true, false):
 		(n as MeshInstance3D).extra_cull_margin = 1.5
-	for a in LOOPS + MANNERS:
+	for a in LOOPS + MANNERS + ["sit"]:
 		if player.has_animation(a):
 			player.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 	_build_tree(inst)
@@ -166,14 +166,15 @@ func _build_tree(inst: Node) -> void:
 		last = n
 	var st := AnimationNodeTransition.new()
 	st.xfade_time = 0.18
-	st.input_count = 4
-	for i in 4:
-		st.set_input_name(i, ["alive", "stun", "death", "victory"][i])
+	var poses := ["alive", "stun", "death", "victory"] + (["sit"] if player.has_animation("sit") else [])
+	st.input_count = poses.size()
+	for i in poses.size():
+		st.set_input_name(i, poses[i])
 		st.set_input_reset(i, i > 0)
 	bt.add_node("state", st)
 	bt.connect_node("state", 0, last)
-	for i in 3:
-		var nm: String = ["stun", "death", "victory"][i]
+	for i in poses.size() - 1:
+		var nm: String = poses[i + 1]
 		bt.add_node(nm + "_anim", _anim(nm))
 		bt.connect_node("state", i + 1, nm + "_anim")
 	bt.connect_node("output", 0, "state")
