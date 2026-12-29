@@ -39,8 +39,7 @@ float fbm(vec2 p) {
 
 void fragment() {
 	float t = TIME * speed;
-	// Expect UV.y = 0 at bottom, 1 at top of plume quad/cone
-	vec2 uv = UV;
+	vec2 uv = vec2(UV.x, 1.0 - UV.y);  // a quad's UV starts at its top; fire starts at the foot
 	float centered_x = (uv.x - 0.5) * 2.0;
 
 	float fade_in = smoothstep(0.0, 0.14, progress);

@@ -25,6 +25,8 @@ var _state := "alive"
 var _reload_left := 0.0
 var _reload_total := 1.25
 var _flash := 0.0
+var _gesture_hold := 0.0
+var _busy := 0.0  # rolling
 
 
 ## Returns false when the hero model is missing so callers can fall back.
@@ -134,7 +136,7 @@ func _build_tree(inst: Node) -> void:
 	bt.connect_node("aim", 0, last)
 	bt.connect_node("aim", 1, "draw_seek")
 	last = "aim"
-	for spec in [["reload", 0.12, 0.18, true], ["release", 0.02, 0.22, true], ["hit_f", 0.04, 0.18, true], ["hit_b", 0.04, 0.18, true], ["land", 0.05, 0.16, false], ["jump", 0.06, 0.10, false], ["cast", 0.04, 0.25, false], ["dodge_f", 0.05, 0.12, false], ["dodge_b", 0.05, 0.12, false], ["dodge_l", 0.05, 0.12, false], ["dodge_r", 0.05, 0.12, false]]:
+	for spec in [["reload", 0.12, 0.18, true], ["release", 0.02, 0.22, true], ["hit_f", 0.04, 0.18, true], ["hit_b", 0.04, 0.18, true], ["land", 0.05, 0.16, false], ["jump", 0.06, 0.10, false], ["dodge_f", 0.05, 0.12, false], ["dodge_b", 0.05, 0.12, false], ["dodge_l", 0.05, 0.12, false], ["dodge_r", 0.05, 0.12, false]]:
 		var n: String = spec[0]
 		bt.add_node(n + "_anim", _anim(n))
 		bt.add_node(n + "_speed", AnimationNodeTimeScale.new())
@@ -168,6 +170,37 @@ func fire(shot: String, speed := 1.0) -> void:
 		return
 	tree.set("parameters/%s_speed/scale" % shot, speed)
 	tree.set("parameters/%s/request" % shot, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+
+
+## The hero's own movement for an astra. It leaves him AstraGestures.windup(id) seconds later.
+func gesture(id: String) -> void:
+	if skeleton == null or _state == "death" or not AstraGestures.ALL.has(id):
+		return
+	stop("reload")
+	_reload_left = 0.0
+	pose.gesture = id
+	pose.gesture_time = 0.0
+	_gesture_hold = 1.0
+
+
+func _run_gesture(delta: float, drawing: bool) -> void:
+	if pose.gesture.is_empty():
+		return
+	var before := pose.gesture_time
+	pose.gesture_time += delta
+	var t := pose.gesture_time
+	var loosed := AstraGestures.windup(pose.gesture)
+	if AstraGestures.ALL[pose.gesture].get("draw", false) and before < loosed and t >= loosed:
+		pose.loose()
+	# A roll, a stun or the next arrow cuts the follow-through short.
+	if _state != "alive" or _busy > 0.0 or (drawing and t > loosed + 0.05):
+		_gesture_hold = maxf(0.0, _gesture_hold - delta * 9.0)
+	var ends := AstraGestures.length(pose.gesture)
+	pose.gesture_weight = smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(ends - 0.28, ends, t)) * _gesture_hold
+	pose.gesture_legs = (1.0 - smoothstep(0.12, 0.5, _move.length())) * (1.0 - _air)
+	if t >= ends or _gesture_hold <= 0.0:
+		pose.gesture = ""
+		pose.gesture_weight = 0.0
 
 
 func stop(shot: String) -> void:
@@ -204,6 +237,7 @@ func dodge(local_dir: Vector3) -> void:
 	stop("reload")
 	_reload_left = 0.0
 	fire(n, 1.45)
+	_busy = 0.4
 
 
 func hit(local_push: Vector3) -> void:
@@ -231,7 +265,10 @@ func update_state(delta: float, local_velocity: Vector3, grounded: bool, drawing
 	_reload_left = maxf(0.0, _reload_left - delta)
 	var rp := 1.0 - _reload_left / _reload_total if _reload_left > 0.0 else 0.0
 	pose.aim_weight = smoothstep(0.0, 1.0, _aim) if _state == "alive" else 0.0
-	pose.nocked = drawing and _aim > 0.55 and _state == "alive"
+	_busy = maxf(0.0, _busy - delta)
+	_run_gesture(delta, drawing)
+	var pulling: bool = pose.gesture_weight > 0.6 and AstraGestures.ALL[pose.gesture].get("draw", false) and pose.gesture_time < AstraGestures.windup(pose.gesture)
+	pose.nocked = (drawing and _aim > 0.55 or pulling) and _state == "alive"
 	pose.arrow_in_hand = rp > 0.36
 	pose.aim_dir = aim_dir_world
 	pose.look_dir = look_world

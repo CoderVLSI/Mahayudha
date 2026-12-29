@@ -18,6 +18,11 @@ var arrow_in_hand := false
 var arrow: Node3D = null
 var bow: HeroBow = null
 var wind := Vector3(0.9, 0.0, 0.5)
+## Astra gesture on top of the clips; HeroRig runs the clock.
+var gesture := ""
+var gesture_time := 0.0
+var gesture_weight := 0.0
+var gesture_legs := 0.0  # 0 while running: the feet belong to the run
 
 var _sk: Skeleton3D
 var _b := {}
@@ -78,9 +83,76 @@ func _process_modification() -> void:
 	_last_usec = now
 	_time += dt
 	var to_local := _sk.global_transform.basis.orthonormalized().inverse()
+	if gesture_weight > 0.001:
+		_solve_gesture()
 	_solve_aim(to_local)
 	_solve_bow(dt)
 	_solve_cloth(dt)
+
+
+func _solve_gesture() -> void:
+	var k := AstraGestures.sample(gesture, gesture_time)
+	var how: Dictionary = AstraGestures.ALL[gesture]
+	var w := gesture_weight
+	var legs := w * gesture_legs
+	if legs > 0.001:
+		var feet := {}
+		for s in ["L", "R"]:
+			feet[s] = _sk.get_bone_global_pose(_b["foot." + s])
+		var hips := _sk.get_bone_global_pose(_b["hips"])
+		hips.origin += k[3] * legs
+		_sk.set_bone_global_pose(_b["hips"], hips)
+		for s in ["L", "R"]:
+			var foot: Transform3D = feet[s]
+			if s == "R":
+				foot.origin += k[5] * legs
+			_reach("thigh." + s, "shin." + s, "foot." + s, foot.origin, Vector3(-0.15 if s == "L" else 0.15, 0, -1), 1.0)
+			var now := _sk.get_bone_global_pose(_b["foot." + s])
+			now.basis = foot.basis
+			_sk.set_bone_global_pose(_b["foot." + s], now)
+	var bend: Vector3 = k[4] * (PI / 180.0) * w / 3.0
+	var lean := Quaternion(Vector3.UP, bend.y) * Quaternion(Vector3.RIGHT, -bend.x) * Quaternion(Vector3.BACK, bend.z)
+	for b in SPINE:
+		_rotate_global(_b[b], lean)
+	_reach("upperarm.L", "forearm.L", "hand.L", k[1], Vector3(-0.7, -1, 0.35), w)
+	# Turn the wrist until the bow faces where the pose says.
+	var z: Vector3 = (k[2] as Vector3).normalized()
+	var y := Vector3(0.9, 0.45, 0) if how.get("flat", false) else Vector3.UP
+	if absf(z.dot(y.normalized())) > 0.95:
+		y = Vector3(0, 0, 1)
+	var x := y.cross(z).normalized()
+	var held := _sk.get_bone_global_pose(_b["bow"]).basis.orthonormalized()
+	_rotate_global(_b["hand.L"], Quaternion.IDENTITY.slerp((Basis(x, z.cross(x), z) * held.inverse()).get_rotation_quaternion(), w))
+	var right: Vector3 = k[0]
+	if how.get("draw", false) and gesture_time < float(how["loose"]):
+		# Fingers on the string, pulling.
+		var grip := _sk.get_bone_global_pose(_b["bow"])
+		right = grip.origin - grip.basis.z.normalized() * lerpf(0.26, 0.74, smoothstep(0.05, float(how["loose"]), gesture_time))
+	_reach("upperarm.R", "forearm.R", "hand.R", right, Vector3(0.7, -1, 0.35), w)
+
+
+## Two-bone reach: the tip goes to `to`, the joint bends towards `pole`.
+func _reach(upper: String, lower: String, tip: String, to: Vector3, pole: Vector3, w: float) -> void:
+	var a := _sk.get_bone_global_pose(_b[upper]).origin
+	var b := _sk.get_bone_global_pose(_b[lower]).origin
+	var c := _sk.get_bone_global_pose(_b[tip]).origin
+	var l1 := a.distance_to(b)
+	var l2 := b.distance_to(c)
+	to = c.lerp(to, w)
+	var way := to - a
+	var d := clampf(way.length(), absf(l1 - l2) + 0.02, (l1 + l2) * 0.995)
+	way = way.normalized()
+	var side := (pole - way * pole.dot(way)).normalized()
+	# Near its natural bend the joint stays where the clip has it.
+	var was := (b - a) - way * (b - a).dot(way)
+	if was.length() > 0.02:
+		side = was.normalized().slerp(side, w) if was.normalized().dot(side) > -0.9 else side
+	var along := (l1 * l1 - l2 * l2 + d * d) / (2.0 * d)
+	var joint := a + way * along + side * sqrt(maxf(0.0, l1 * l1 - along * along))
+	_rotate_global(_b[upper], _arc(b - a, joint - a, PI))
+	b = _sk.get_bone_global_pose(_b[lower]).origin
+	c = _sk.get_bone_global_pose(_b[tip]).origin
+	_rotate_global(_b[lower], _arc(c - b, a + way * d - b, PI))
 
 
 func _solve_aim(to_local: Basis) -> void:

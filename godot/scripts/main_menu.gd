@@ -27,6 +27,8 @@ var _leaving := false
 var _settings_overlay: Control
 var _volume_slider: HSlider
 var _volume_label: Label
+var _aim_slider: HSlider
+var _buzz_check: CheckButton
 var _mute_check: CheckButton
 var _provider_option: OptionButton
 var _api_key_edit: LineEdit
@@ -282,6 +284,52 @@ func _build_settings_modal() -> void:
 	_mute_check = CheckButton.new()
 	_mute_check.toggled.connect(_on_mute_toggled)
 	mute_row.add_child(_mute_check)
+
+	# Controls
+	var gs := get_node("/root/GameState")
+	var aim_row := HBoxContainer.new()
+	aim_row.add_theme_constant_override("separation", 10)
+	vb.add_child(aim_row)
+	var aim_title := Label.new()
+	aim_title.text = "Aim Speed"
+	aim_title.custom_minimum_size = Vector2(150, 0)
+	aim_title.add_theme_color_override("font_color", IVORY)
+	aim_row.add_child(aim_title)
+	_aim_slider = HSlider.new()
+	_aim_slider.min_value = 0.4
+	_aim_slider.max_value = 2.0
+	_aim_slider.step = 0.1
+	_aim_slider.value = gs.aim_speed
+	_aim_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_aim_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for n in ["slider", "grabber_area", "grabber_area_highlight"]:
+		_aim_slider.add_theme_stylebox_override(n, _volume_slider.get_theme_stylebox(n))
+	aim_row.add_child(_aim_slider)
+	var aim_label := Label.new()
+	aim_label.text = "%d%%" % roundi(gs.aim_speed * 100.0)
+	aim_label.custom_minimum_size = Vector2(46, 0)
+	aim_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	aim_label.add_theme_color_override("font_color", GOLD_BRIGHT)
+	aim_row.add_child(aim_label)
+	_aim_slider.value_changed.connect(func(v: float) -> void:
+		aim_label.text = "%d%%" % roundi(v * 100.0)
+		gs.aim_speed = v
+		gs.save_controls())
+	var buzz_row := HBoxContainer.new()
+	vb.add_child(buzz_row)
+	var buzz_title := Label.new()
+	buzz_title.text = "Vibration"
+	buzz_title.custom_minimum_size = Vector2(150, 0)
+	buzz_title.add_theme_color_override("font_color", IVORY)
+	buzz_row.add_child(buzz_title)
+	_buzz_check = CheckButton.new()
+	_buzz_check.button_pressed = gs.vibration
+	_buzz_check.toggled.connect(func(on: bool) -> void:
+		gs.vibration = on
+		gs.save_controls()
+		if on:
+			Input.vibrate_handheld(40))
+	buzz_row.add_child(_buzz_check)
 
 	# SFX Provider dropdown
 	var prov_row := HBoxContainer.new()

@@ -755,7 +755,27 @@ var current_room_code: String = ""
 var match_stats: Dictionary = {}
 
 
+const CONTROLS_PATH := "user://controls.cfg"
+var aim_speed: float = 1.0  # 0.4 slow to 2.0 fast
+var vibration: bool = true
+
+
+func save_controls() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("controls", "aim_speed", aim_speed)
+	cfg.set_value("controls", "vibration", vibration)
+	cfg.save(CONTROLS_PATH)
+
+
+func _load_controls() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(CONTROLS_PATH) == OK:
+		aim_speed = clampf(float(cfg.get_value("controls", "aim_speed", 1.0)), 0.4, 2.0)
+		vibration = bool(cfg.get_value("controls", "vibration", true))
+
+
 func _ready() -> void:
+	_load_controls()
 	_ensure_valid_selections()
 
 

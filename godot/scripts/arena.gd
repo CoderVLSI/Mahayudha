@@ -31,6 +31,9 @@ var _rematch_asked: bool = false
 # Camera & crosshair feel
 var _cam_shake: float = 0.0
 var camera_yaw_offset: float = 0.0
+var _touch_drag := Vector2.ZERO  # since the last frame
+var _astra_aim: AstraAim
+var _felt_full_draw := false
 var camera_pitch_offset: float = 0.0
 var _aim_idle_timer: float = 2.0
 var _cam_orbit_time: float = 0.0
@@ -65,6 +68,8 @@ func _ready() -> void:
 	_setup_camera()
 	_spawn_archers()
 	_setup_hud()
+	if player_archer is MahayudhaArcher and camera:
+		AstraFX.warm_up(camera, player_archer.equipped_astras + opponent_archer.equipped_astras)
 	_connect_network_signals()
 
 	# Start the battle with Shankha conch call, followed by Sudha narrator cue
@@ -97,7 +102,9 @@ func _ready() -> void:
 
 
 func _intro_hint(touch: bool) -> String:
-	return "HOLD FIRE TO DRAW  -  RELEASE ON THE FLASH FOR A PERFECT SHOT" if touch else "MOUSE TO AIM  -  HOLD LEFT BUTTON, RELEASE ON THE FLASH"
+	if touch:
+		return "HOLD FIRE TO DRAW  -  RELEASE ON THE FLASH FOR A PERFECT SHOT\nTAP AN ASTRA TO CAST  -  HOLD AND SLIDE TO AIM IT"
+	return "MOUSE TO AIM  -  HOLD LEFT BUTTON, RELEASE ON THE FLASH\n1 - 5 TAP TO CAST AN ASTRA  -  HOLD TO AIM IT"
 
 
 func _stats_line() -> String:
@@ -118,6 +125,8 @@ func _set_combat_input(active: bool) -> void:
 			hud.release_all_touches()
 		if is_instance_valid(player_archer):
 			player_archer.set_fire_held(false)
+			if player_archer is MahayudhaArcher:
+				player_archer.cancel_astra_aim()
 
 
 func _exit_tree() -> void:
@@ -140,7 +149,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and match_active and not is_paused and not (hud and hud.has_method("is_touch_mode") and hud.is_touch_mode()):
 		# Slower while drawing for precise shots.
 		var sens: float = 0.55 if player_archer and player_archer.is_drawing else 0.8
-		_on_aim_dragged_2d(event.relative * sens)
+		_on_aim_dragged_2d(event.relative * sens * _aim_speed())
 
 
 func _setup_environment() -> void:
@@ -476,6 +485,10 @@ func _spawn_archers() -> void:
 	player_archer.fired_arrow.connect(_on_player_fired_arrow)
 	player_archer.took_damage.connect(_on_player_took_damage)
 	player_archer.perfect_shot.connect(func(_a: Node) -> void: _feedback("PERFECT!", Color(1.0, 0.93, 0.55)))
+	player_archer.draw_state_changed.connect(func(_on: bool, ratio: float) -> void:
+		if ratio >= 1.0 and not _felt_full_draw:
+			_buzz(18, 0.45)  # let go now
+		_felt_full_draw = ratio >= 1.0)
 	player_archer.evaded.connect(func(_a: Node) -> void: _feedback("EVADED  +ENERGY", Color(0.55, 0.9, 1.0)))
 	opponent_archer.evaded.connect(func(_a: Node) -> void: _feedback("DODGED", Color(0.85, 0.85, 0.9)))
 	opponent_archer.took_damage.connect(_on_opponent_took_damage)
@@ -529,8 +542,19 @@ func _bind_hud() -> void:
 		hud.rematch_requested.connect(_on_rematch_requested)
 	if hud.has_signal("menu_requested"):
 		hud.menu_requested.connect(_on_menu_requested)
-	if hud.has_signal("astra_button_pressed"):
-		hud.astra_button_pressed.connect(func(slot: int): if player_archer: player_archer.trigger_astra(slot))
+	if player_archer is MahayudhaArcher:
+		hud.astra_button_down.connect(func(slot: int): if player_archer: player_archer.begin_astra_aim(slot))
+		hud.astra_button_up.connect(func(cancelled: bool):
+			if not player_archer:
+				return
+			if cancelled:
+				player_archer.cancel_astra_aim()
+			else:
+				player_archer.release_astra_aim())
+		player_archer.astra_refused.connect(func(slot: int, why: String):
+			hud.refuse_astra(slot)
+			_feedback(why, Color(1.0, 0.55, 0.42))
+			_buzz(20, 0.3))
 	if hud.has_signal("fire_pressed"):
 		hud.fire_pressed.connect(func(): if player_archer: player_archer.set_fire_held(true))
 	if hud.has_signal("fire_released"):
@@ -548,7 +572,7 @@ func _bind_hud() -> void:
 	if hud.has_signal("move_input_changed"):
 		hud.move_input_changed.connect(func(dir: Vector2): if player_archer: player_archer.set_touch_move(dir))
 	if hud.has_signal("aim_dragged_2d"):
-		hud.aim_dragged_2d.connect(_on_aim_dragged_2d)
+		hud.aim_dragged_2d.connect(func(drag: Vector2): _touch_drag += drag)
 	elif hud.has_signal("aim_dragged"):
 		hud.aim_dragged.connect(func(dx: float): _on_aim_dragged_2d(Vector2(dx, 0.0)))
 
@@ -587,8 +611,10 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("pause"):
 		_toggle_pause()
 
+	_apply_touch_drag(delta)
 	_update_camera(delta)
 	_update_crosshair_aim(delta)
+	_update_astra_aim()
 	_update_sky_mood(delta)
 
 	if match_active and not match_ended and not get_tree().paused:
@@ -608,6 +634,45 @@ func _process(delta: float) -> void:
 				audio.play_narrator("low_time")
 		if time_remaining <= 0.0:
 			_resolve_timeout_winner()
+
+
+func _aim_speed() -> float:
+	return get_node("/root/GameState").aim_speed
+
+
+## Thumb aiming: slow slides are fine work, quick flicks swing wide, and the view drags a little on the foe.
+func _apply_touch_drag(delta: float) -> void:
+	if _touch_drag == Vector2.ZERO:
+		return
+	var px_per_sec: float = _touch_drag.length() / maxf(delta, 0.001)
+	var gain: float = lerpf(0.6, 1.5, smoothstep(60.0, 1500.0, px_per_sec)) * _aim_speed()
+	if player_archer is MahayudhaArcher and player_archer.aim_target != null:
+		gain *= 0.65
+	_on_aim_dragged_2d(_touch_drag * gain)
+	_touch_drag = Vector2.ZERO
+
+
+func _update_astra_aim() -> void:
+	var slot: int = player_archer.aiming_slot if player_archer is MahayudhaArcher and match_active else -1
+	# A quick tap casts without the marker flashing up.
+	if slot < 0 or player_archer.aim_time < 0.14:
+		if _astra_aim:
+			_astra_aim.hide()
+		return
+	if _astra_aim == null:
+		_astra_aim = AstraAim.new()
+		add_child(_astra_aim)
+	var id: String = player_archer.equipped_astras[slot]
+	var ad: Dictionary = get_node("/root/GameState").get_astra(id)
+	_astra_aim.show_aim(id, ad, player_archer.astra_aim(id), opponent_archer)
+	_crosshair_tint = ad.get("color_primary", _crosshair_tint)
+	_crosshair_tint_timer = 0.1
+	_aim_idle_timer = 0.0
+
+
+func _buzz(ms: int, strength: float) -> void:
+	if get_node("/root/GameState").vibration and hud and hud.is_touch_mode():
+		Input.vibrate_handheld(ms, strength)
 
 
 func _on_aim_dragged_2d(drag: Vector2) -> void:
@@ -756,6 +821,8 @@ func _on_player_astra_cooldown(slot_index: int, remaining: float, total: float) 
 
 
 func _on_any_astra_cast(caster_name: String, astra_id: String, astra_name: String, origin: Vector3, target_pos: Vector3) -> void:
+	if player_archer and caster_name == player_archer.display_name:
+		_buzz(45, 0.7)
 	add_camera_shake(1.1 if astra_id == "brahmastra" else 0.55)
 	var gs: Node = get_node_or_null("/root/GameState")
 	var accent: Color = Color(1.0, 0.82, 0.30)
@@ -808,6 +875,8 @@ func _spawn_damage_number(target: Node3D, amount: float, crit: bool, head: bool)
 
 func _on_player_took_damage(amount: float, _new_hp: float, source_astra_id: String) -> void:
 	add_camera_shake(0.85 if not source_astra_id.is_empty() else 0.25)
+	if amount > 20.0:
+		_buzz(60, 1.0)
 	if hud and hud.has_method("flash_damage"):
 		hud.flash_damage(amount / 180.0)
 
@@ -817,6 +886,7 @@ func _on_opponent_took_damage(amount: float, _new_hp: float, source_astra_id: St
 	if hud and hud.has_method("notify_hit_confirm"):
 		var was_crit: bool = bool(opponent_archer.get("last_hit_was_crit")) if opponent_archer else false
 		hud.notify_hit_confirm(was_crit)
+	_buzz(35 if opponent_archer.last_hit_was_crit else 22, 0.8 if opponent_archer.last_hit_was_crit else 0.5)
 	var head: bool = opponent_archer.last_hit_was_headshot and source_astra_id.is_empty()
 	_spawn_damage_number(opponent_archer, amount, opponent_archer.last_hit_was_crit, head)
 	if head:

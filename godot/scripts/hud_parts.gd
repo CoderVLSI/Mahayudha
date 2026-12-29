@@ -130,7 +130,7 @@ class Ribbon extends Control:
 
 
 ## One carried astra: picture, place, price, and the wait until it can be used again.
-class AstraSlot extends Control:
+class AstraSlot extends Button:
 	var picture: Texture2D
 	var key := ""
 	var cost := 0
@@ -138,7 +138,28 @@ class AstraSlot extends Control:
 	var affordable := true
 	var ratio := 0.0
 	var wait_text := ""
+	var disc := false:  # round on phones, like the other thumb buttons
+		set(v):
+			disc = v
+			queue_redraw()
+	var held := false:
+		set(v):
+			held = v
+			create_tween().tween_property(self, "scale", Vector2.ONE * (1.14 if v else 1.0), 0.08)
+			queue_redraw()
 	var _flash := 0.0
+	var _refused := 0.0
+
+	func _init() -> void:
+		focus_mode = FOCUS_NONE
+		for s in ["normal", "hover", "pressed", "focus", "hover_pressed", "disabled"]:
+			add_theme_stylebox_override(s, StyleBoxEmpty.new())
+
+	func _has_point(p: Vector2) -> bool:
+		return p.distance_to(size * 0.5) <= size.x * 0.5 + 5.0 if disc else Rect2(Vector2.ZERO, size).has_point(p)
+
+	func refuse() -> void:
+		_refused = 1.0
 
 	func set_wait(remaining: float, total: float) -> void:
 		var was := ratio
@@ -158,8 +179,16 @@ class AstraSlot extends Control:
 		if _flash > 0.0:
 			_flash = maxf(0.0, _flash - delta * 2.2)
 			queue_redraw()
+		if _refused > 0.0:
+			_refused = maxf(0.0, _refused - delta * 3.2)
+			queue_redraw()
 
 	func _draw() -> void:
+		if _refused > 0.0:
+			draw_set_transform(Vector2(sin(_refused * 26.0) * 7.0 * _refused, 0))
+		if disc:
+			_draw_disc()
+			return
 		var r := Rect2(Vector2.ZERO, size)
 		var ready := affordable and ratio == 0.0
 		draw_rect(r.grow(2), Color(INK, 0.9))
@@ -186,6 +215,40 @@ class AstraSlot extends Control:
 		elif cost > 0:
 			draw_string_outline(ThemeDB.fallback_font, Vector2(0, size.y - 5), str(cost), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 5, 15, 5, INK)
 			draw_string(ThemeDB.fallback_font, Vector2(0, size.y - 5), str(cost), HORIZONTAL_ALIGNMENT_RIGHT, size.x - 5, 15, ENERGY.lightened(0.35) if affordable else Color(1.0, 0.45, 0.35))
+
+	func _draw_disc() -> void:
+		var c := size * 0.5
+		var r := c.x - 3.0
+		var ready := affordable and ratio == 0.0
+		draw_circle(c, r + 3.0, Color(0, 0, 0, 0.35))
+		draw_circle(c, r, Color(INK, 0.9))
+		if picture:
+			var pts := PackedVector2Array()
+			var uvs := PackedVector2Array()
+			for i in 40:
+				var v := Vector2.from_angle(TAU * i / 40.0)
+				pts.append(c + v * (r - 3.0))
+				uvs.append(Vector2(0.5, 0.5) + v * 0.47)
+			draw_colored_polygon(pts, Color.WHITE if ready else Color(0.48, 0.46, 0.46), uvs, picture)
+		if ratio > 0.0:
+			var pie := PackedVector2Array([c])
+			for i in 41:
+				pie.append(c + Vector2.from_angle(-PI * 0.5 - TAU * ratio * (1.0 - i / 40.0)) * (r - 3.0))
+			draw_colored_polygon(pie, Color(INK, 0.78))
+		var edge := FOE.lightened(0.2) if _refused > 0.0 else (Color(tint.lerp(LINE, 0.55), 1.0) if ready else Color(EpicUI.GOLD, 0.38))
+		draw_arc(c, r, 0, TAU, 56, edge, 4.5 if held else 2.6, true)
+		if held:
+			draw_arc(c, r + 6.0, 0, TAU, 56, Color(tint.lightened(0.35), 0.8), 3.0, true)
+		if _flash > 0.0:
+			draw_arc(c, r + 14.0 * (1.0 - _flash), 0, TAU, 56, Color(LINE, _flash), 4.0, true)
+			draw_circle(c, r, Color(1, 1, 1, _flash * 0.35))
+		if not wait_text.is_empty():
+			_centred(EpicUI.TITLE_FONT, wait_text, c.y + 10.0, 28, Color.WHITE)
+		elif cost > 0:
+			var at := Vector2(c.x, size.y - 8.0)
+			draw_circle(at, 13.0, Color(INK, 0.92))
+			draw_arc(at, 13.0, 0, TAU, 28, edge, 1.5, true)
+			draw_string(ThemeDB.fallback_font, at + Vector2(-13, 5), str(cost), HORIZONTAL_ALIGNMENT_CENTER, 26, 14, ENERGY.lightened(0.35) if affordable else Color(1.0, 0.45, 0.35))
 
 	func _centred(f: Font, s: String, y: float, px: int, color: Color) -> void:
 		draw_string_outline(f, Vector2(0, y), s, HORIZONTAL_ALIGNMENT_CENTER, size.x, px, 7, INK)
@@ -385,6 +448,9 @@ class Signs:
 				c.draw_polyline(pts, ink, s * 0.12, true)
 				line(c, at, s, [-0.98, -0.18, 0.98, -0.18], ink, 0.08)
 				line(c, at, s, [-0.40, -0.18, 0.0, 0.95, 0.40, -0.18, 0.0, -0.70, -0.40, -0.18], ink, 0.08)
+			"cancel":
+				line(c, at, s, [-0.6, -0.6, 0.6, 0.6], ink, 0.24)
+				line(c, at, s, [0.6, -0.6, -0.6, 0.6], ink, 0.24)
 			"pause":
 				for k in [-0.36, 0.36]:
 					line(c, at, s, [k, -0.62, k, 0.62], ink, 0.30)

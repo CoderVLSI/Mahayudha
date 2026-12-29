@@ -30,7 +30,7 @@ var visual: String = "arrow"
 var hero: String = "arjuna"  # whose arrow model to fly
 var _hit_point: Vector3 = Vector3.ZERO
 var _evaded: Array[Node] = []
-var _trail_mesh: MeshInstance3D = null
+var _ground_fx: Node3D = null  # runs along the ground below
 
 
 func setup(params: Dictionary) -> void:
@@ -69,6 +69,11 @@ func _ready() -> void:
 	monitorable = false
 	_build_visuals()
 	_orient_along_direction()
+	_keep_on_ground()
+
+
+## Astras with a body of their own fly without the arrow.
+const BODIES := ["nagastra", "pashupatastra", "narayanastra", "vajrastra", "garudastra", "suryastra", "sammohanastra", "vasavishakti", "brahmashirsha"]
 
 
 func _build_visuals() -> void:
@@ -77,109 +82,18 @@ func _build_visuals() -> void:
 		rock.name = "Boulder"
 		rock.scale = Vector3.ONE * 0.62
 		add_child(rock)
-		return
-	var inst := HeroRig.arrow_model(hero)  # tip points -Z
-	var added_model := inst != null
-	if inst:
-		inst.name = "ArrowModel"
-		if not astra_id.is_empty():
-			inst.scale = Vector3.ONE * 1.35
-		add_child(inst)
-
-	if not added_model:
-		var root_vis := Node3D.new()
-		root_vis.name = "ProceduralArrow"
-		# Shaft
-		var shaft := MeshInstance3D.new()
-		var cyl := CylinderMesh.new()
-		cyl.top_radius = 0.032 if astra_id.is_empty() else 0.055
-		cyl.bottom_radius = 0.032 if astra_id.is_empty() else 0.055
-		cyl.height = 1.65
-		shaft.mesh = cyl
-		shaft.rotation_degrees = Vector3(90, 0, 0)
-		var shaft_mat := StandardMaterial3D.new()
-		shaft_mat.albedo_color = Color(0.76, 0.56, 0.24) if astra_id.is_empty() else visual_color
-		shaft_mat.metallic = 0.55
-		shaft_mat.roughness = 0.3
-		shaft_mat.emission_enabled = not astra_id.is_empty()
-		shaft_mat.emission = visual_color
-		shaft_mat.emission_energy_multiplier = 2.6 if not astra_id.is_empty() else 0.0
-		shaft.material_override = shaft_mat
-		root_vis.add_child(shaft)
-
-		# Arrowhead
-		var head := MeshInstance3D.new()
-		var cone := CylinderMesh.new()
-		cone.top_radius = 0.0
-		cone.bottom_radius = 0.11 if astra_id.is_empty() else 0.18
-		cone.height = 0.40
-		head.mesh = cone
-		head.rotation_degrees = Vector3(-90, 0, 0)
-		head.position = Vector3(0, 0, -0.95)
-		var head_mat := StandardMaterial3D.new()
-		head_mat.albedo_color = Color(0.95, 0.80, 0.35) if astra_id.is_empty() else secondary_color
-		head_mat.metallic = 0.9
-		head_mat.roughness = 0.18
-		head_mat.emission_enabled = true
-		head_mat.emission = secondary_color
-		head_mat.emission_energy_multiplier = 3.0 if not astra_id.is_empty() else 0.5
-		head.material_override = head_mat
-		root_vis.add_child(head)
-
-		# Fletching glow fins
-		var fin := MeshInstance3D.new()
-		var fin_box := BoxMesh.new()
-		fin_box.size = Vector3(0.28, 0.02, 0.32)
-		fin.mesh = fin_box
-		fin.position = Vector3(0, 0, 0.68)
-		var fin_mat := StandardMaterial3D.new()
-		fin_mat.albedo_color = visual_color
-		fin_mat.emission_enabled = true
-		fin_mat.emission = visual_color
-		fin_mat.emission_energy_multiplier = 1.8
-		fin.material_override = fin_mat
-		root_vis.add_child(fin)
-		add_child(root_vis)
-
-	# Glowing ribbon trail
-	_trail_mesh = MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.26 if astra_id.is_empty() else 0.72, 2.2 if astra_id.is_empty() else 4.8)
-	_trail_mesh.mesh = quad
-	_trail_mesh.rotation_degrees = Vector3(90, 0, 0)
-	_trail_mesh.position = Vector3(0, 0, 1.3 if astra_id.is_empty() else 2.5)
-
-	var trail_shader_path := "res://shaders/arrow_trail.gdshader"
-	if ResourceLoader.exists(trail_shader_path):
-		var sh := load(trail_shader_path) as Shader
-		if sh:
-			var smat := ShaderMaterial.new()
-			smat.shader = sh
-			if smat.get_shader_parameter("trail_color") != null:
-				smat.set_shader_parameter("trail_color", visual_color)
-			if smat.get_shader_parameter("color_primary") != null:
-				smat.set_shader_parameter("color_primary", visual_color)
-			if smat.get_shader_parameter("color_secondary") != null:
-				smat.set_shader_parameter("color_secondary", secondary_color)
-			_trail_mesh.material_override = smat
+	elif astra_id not in BODIES:
+		var inst := HeroRig.arrow_model(hero)  # tip points -Z
+		if inst:
+			inst.name = "ArrowModel"
+			if not astra_id.is_empty():
+				inst.scale = Vector3.ONE * 1.35
+			add_child(inst)
+	if astra_id.is_empty():
+		AstraFX.trail(self, 3.0, 0.055, secondary_color, visual_color, {"gain": 1.1, "rag": 0.3})
 	else:
-		var tmat := StandardMaterial3D.new()
-		tmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		tmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		tmat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-		tmat.albedo_color = Color(visual_color.r, visual_color.g, visual_color.b, 0.55)
-		tmat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_trail_mesh.material_override = tmat
-	add_child(_trail_mesh)
-
-	# Dynamic light for Astras (capped for mobile gl_compatibility)
-	if not astra_id.is_empty():
-		var light := OmniLight3D.new()
-		light.light_color = visual_color
-		light.light_energy = 1.15 if astra_id != "brahmastra" else 1.8
-		light.omni_range = 6.0 if astra_id != "brahmastra" else 9.0
-		light.shadow_enabled = false
-		add_child(light)
+		# One light for a whole rain of arrows is plenty for a phone.
+		_ground_fx = AstraFX.dress(astra_id, self, int(astra_data.get("sky_count", 0)) < 8)
 
 
 func _physics_process(delta: float) -> void:
@@ -215,6 +129,12 @@ func _physics_process(delta: float) -> void:
 		return
 	global_position = to
 	_orient_along_direction()
+	_keep_on_ground()
+
+
+func _keep_on_ground() -> void:
+	if _ground_fx:
+		_ground_fx.global_transform = Transform3D(Basis(Vector3.UP, atan2(-direction.x, -direction.z)), Vector3(global_position.x, 0.0, global_position.z))
 
 
 func _sweep_archers(from: Vector3, to: Vector3) -> Node:
@@ -281,8 +201,10 @@ func _detonate(pos: Vector3, direct_target: Node) -> void:
 		else:
 			audio.play_sfx("hit_impact", randf_range(0.94, 1.08), -2.0)
 
-	if vfx_spawner and vfx_spawner.has_method("spawn_impact"):
-		vfx_spawner.spawn_impact(get_parent(), astra_id if not astra_id.is_empty() else "arrow", pos)
+	if astra_id.is_empty():
+		VFXSpawner.spawn_impact(get_parent(), pos)
+	else:
+		AstraFX.impact(astra_id, get_parent(), pos, direction)
 
 	var hit_any := false
 	if direct_target != null and direct_target.has_method("apply_hit"):

@@ -168,19 +168,15 @@ func set_hero(role: String, hero: String) -> void:
 			_held[path] = null
 
 
-## Light, sigil and sky of an astra, played around the hero.
+## The astra itself, shot by the hero on the stage.
 func preview_astra(id: String) -> void:
 	if is_instance_valid(_fx):
 		_fx.queue_free()
 	_fx = Node3D.new()
 	add_child(_fx)
-	VFXSpawner.spawn_astra_cast(_fx, id, MODES[mode]["you"], Vector3(4.5, 0, -11.0))
-	# Against the low sun the whirlwinds would burn out to white.
-	for m: MeshInstance3D in _fx.find_children("*", "MeshInstance3D", true, false):
-		if m.get_parent().name.begins_with("VFX_NagastraVortex") and m.material_override is ShaderMaterial:
-			m.material_override.set_shader_parameter("intensity", 0.34)
 	if archer:
-		archer.fire("cast")
+		archer.gesture(id)
+		AstraFX.preview(id, _fx, archer, Vector3(4.5, 0, -11.0))
 
 
 func _files(hero: String) -> Array:

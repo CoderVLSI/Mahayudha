@@ -2,10 +2,11 @@ extends Control
 
 ## Battle screen of both kinds of duel. The drawn pieces are in hud_parts.gd, the menu look in epic_ui.gd.
 ##   Top left and right: portrait, name, life and energy.  Top middle: clock and pause.
-##   Bottom right: the five astras, arrows and reload; above them on phones the round fire, jump and dodge buttons.
+##   Bottom right: the five astras, arrows and reload; on phones all of it fans out around the fire button.
 ##   Bottom left on phones: joystick.  mace_duel.gd swaps the archery controls with set_melee_mode().
 
-signal astra_button_pressed(slot_index: int)
+signal astra_button_down(slot_index: int)
+signal astra_button_up(cancelled: bool)
 signal reload_pressed()
 signal fire_pressed()
 signal fire_released()
@@ -24,6 +25,7 @@ const GOLD_BRIGHT := EpicUI.GOLD
 const QUIVER_ICON_PATH := "res://assets/icons/icon_quiver.png"
 const SAFE_PAD_X := 22.0
 const SAFE_PAD_Y := 14.0
+const FIRE_AT := Vector2(116, 122)  # its centre, from the bottom right corner
 
 # ---------------------------------------------------------------------------
 # Custom vector widgets (crisp at any mobile DPI / expand aspect ratio)
@@ -252,6 +254,7 @@ var _result_tween: Tween
 var _mobile_controls: Control
 var _joystick: _VirtualJoystick
 var _astra_bar: Control
+var _cancel_zone: HudParts.RoundButton
 var _bow_cluster: Control
 var _pause_help: GridContainer
 var _pause_tip: Label
@@ -414,39 +417,23 @@ func _build_callout_banner() -> void:
 
 
 func _build_bottom_right_bar() -> void:
-	var col := VBoxContainer.new()
-	col.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	col.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	col.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	col.offset_right = -SAFE_PAD_X
-	col.offset_bottom = -SAFE_PAD_Y - 4.0
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_theme_constant_override("separation", 12)
-	_astra_bar = col
-	add_child(col)
+	_astra_bar = Control.new()
+	_astra_bar.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_astra_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_astra_bar)
 
 	_arrows = HudParts.Arrows.new()
-	_arrows.custom_minimum_size = Vector2(HudParts.Arrows.STEP * 12 + 34.0, 24)
-	_arrows.size_flags_horizontal = Control.SIZE_SHRINK_END
-	col.add_child(_arrows)
+	_astra_bar.add_child(_arrows)
 
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 10)
-	col.add_child(row)
 	for i in 5:
 		var slot := HudParts.AstraSlot.new()
-		slot.custom_minimum_size = Vector2(66, 66)
 		slot.key = str(i + 1)
-		row.add_child(slot)
-		var b := Button.new()
-		b.flat = true
-		b.focus_mode = Control.FOCUS_NONE
-		b.set_anchors_preset(Control.PRESET_FULL_RECT)
-		var use := func() -> void: astra_button_pressed.emit(i)
-		b.pressed.connect(use)
-		_bind_touch(b, use)
-		slot.add_child(b)
+		_astra_bar.add_child(slot)
+		var down := func() -> void: astra_button_down.emit(i)
+		var up := func() -> void: astra_button_up.emit(false)
+		slot.button_down.connect(down)
+		slot.button_up.connect(up)
+		_bind_touch(slot, down, up, true, func() -> void: astra_button_up.emit(true))
 		_astra_slots.append({"panel": slot})
 
 	_reload_btn = HudParts.RoundButton.make("", "", 72.0, EpicUI.GOLD)
@@ -455,7 +442,53 @@ func _build_bottom_right_bar() -> void:
 	var reload := func() -> void: reload_pressed.emit()
 	_reload_btn.pressed.connect(reload)
 	_bind_touch(_reload_btn, reload)
-	row.add_child(_reload_btn)
+	_astra_bar.add_child(_reload_btn)
+
+	# Sliding the aiming thumb onto this calls the astra off.
+	_cancel_zone = HudParts.RoundButton.make("cancel", "CANCEL", 104.0, HudParts.FOE)
+	_cancel_zone.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_cancel_zone.visible = false
+	_astra_bar.add_child(_cancel_zone)
+	_place(_cancel_zone, Vector2(92, 520), Vector2(104, 104))
+
+
+## Puts a control's centre `at` pixels left of and above the bottom right corner.
+func _place(c: Control, at: Vector2, d: Vector2) -> void:
+	c.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	c.custom_minimum_size = d
+	c.offset_left = -at.x - d.x * 0.5
+	c.offset_right = -at.x + d.x * 0.5
+	c.offset_top = -at.y - d.y * 0.5
+	c.offset_bottom = -at.y + d.y * 0.5
+	c.pivot_offset = d * 0.5
+
+
+## A row in the corner for keyboards; for thumbs, two arcs around the fire button.
+func _lay_out(touch: bool) -> void:
+	var arrows_size := Vector2(HudParts.Arrows.STEP * 12 + 34.0, 24)
+	for i in 5:
+		var slot: HudParts.AstraSlot = _astra_slots[i]["panel"]
+		slot.disc = touch
+		if touch:
+			_place(slot, _around_fire(262.0, -9.0 + 24.5 * i), Vector2(82, 82))
+		else:
+			_place(slot, Vector2(SAFE_PAD_X + 72.0 + 10.0 + 33.0 + 76.0 * (4 - i), SAFE_PAD_Y + 40.0), Vector2(66, 66))
+	if touch:
+		_place(_reload_btn, _around_fire(160.0, 45.0), Vector2(78, 78))
+		_place(_arrows, Vector2(FIRE_AT.x + 262.0 + 60.0 + arrows_size.x * 0.5, 34.0), arrows_size)
+	else:
+		_place(_reload_btn, Vector2(SAFE_PAD_X + 36.0, SAFE_PAD_Y + 40.0), Vector2(72, 72))
+		_place(_arrows, Vector2(SAFE_PAD_X + arrows_size.x * 0.5, SAFE_PAD_Y + 100.0), arrows_size)
+
+
+## 0 degrees is left of the fire button, 90 above it.
+func _around_fire(radius: float, degrees: float) -> Vector2:
+	return FIRE_AT + Vector2.from_angle(deg_to_rad(degrees)) * radius
+
+
+## Shakes the button of an astra that cannot be used.
+func refuse_astra(slot_index: int) -> void:
+	_astra_slots[slot_index]["panel"].refuse()
 
 
 func _build_mobile_controls() -> void:
@@ -479,20 +512,16 @@ func _build_mobile_controls() -> void:
 	_bow_cluster.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_bow_cluster.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_mobile_controls.add_child(_bow_cluster)
-	# In an arc around the resting thumb.
-	_fire_charge_ring = _add_round(_bow_cluster, "bow", "FIRE", Vector2(100, 206), 132.0, EpicUI.GOLD, func() -> void: fire_pressed.emit(), func() -> void: fire_released.emit(), true)
-	_add_round(_bow_cluster, "dodge", "DODGE", Vector2(222, 176), 92.0, HudParts.LIFE, func() -> void: dodge_pressed.emit())
-	_add_round(_bow_cluster, "jump", "JUMP", Vector2(204, 280), 92.0, HudParts.ENERGY, func() -> void: jump_pressed.emit())
+	# In an arc around the resting thumb; the astras are in a wider one, see _lay_out().
+	_fire_charge_ring = _add_round(_bow_cluster, "bow", "FIRE", FIRE_AT, 138.0, EpicUI.GOLD, func() -> void: fire_pressed.emit(), func() -> void: fire_released.emit(), true)
+	_add_round(_bow_cluster, "dodge", "DODGE", _around_fire(160.0, 8.0), 88.0, HudParts.LIFE, func() -> void: dodge_pressed.emit())
+	_add_round(_bow_cluster, "jump", "JUMP", _around_fire(160.0, 82.0), 88.0, HudParts.ENERGY, func() -> void: jump_pressed.emit())
 
 
 ## `at` is the distance of the button's centre from the bottom right corner.
 func _add_round(parent: Control, sign_id: String, caption: String, at: Vector2, d: float, tint: Color, down: Callable, up: Callable = Callable(), aims := false) -> HudParts.RoundButton:
 	var b := HudParts.RoundButton.make(sign_id, caption, d, tint)
-	b.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	b.offset_left = -at.x - d * 0.5
-	b.offset_right = -at.x + d * 0.5
-	b.offset_top = -at.y - d * 0.5
-	b.offset_bottom = -at.y + d * 0.5
+	_place(b, at, Vector2(d, d))
 	b.button_down.connect(down)
 	if up.is_valid():
 		b.button_up.connect(up)
@@ -720,6 +749,7 @@ func set_melee_ready(id: String, ratio: float) -> void:
 
 func set_mobile_controls_visible(visible_flag: bool) -> void:
 	_mobile_controls.visible = visible_flag
+	_lay_out(visible_flag)
 	# Key names mean nothing on a phone.
 	for i in _astra_slots.size():
 		_astra_slots[i]["panel"].key = "" if visible_flag else str(i + 1)
@@ -732,40 +762,64 @@ func set_mobile_controls_visible(visible_flag: bool) -> void:
 
 ## Buttons only understand the mouse, and only one finger can emulate it, so
 ## combat buttons listen for real touches to allow moving, aiming and firing together.
-func _bind_touch(btn: Button, on_down: Callable, on_up: Callable = Callable(), drag_aims: bool = false) -> void:
+## With `on_cancel` the button is an astra's: sliding steers after a small slip, and may end on the cancel zone.
+func _bind_touch(btn: Button, on_down: Callable, on_up: Callable = Callable(), drag_aims: bool = false, on_cancel: Callable = Callable()) -> void:
 	btn.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventScreenTouch:
 			if event.pressed:
-				_button_touches[event.index] = {"up": on_up, "aim": drag_aims, "button": btn}
-				if btn is HudParts.RoundButton:
+				_button_touches[event.index] = {"up": on_up, "aim": drag_aims, "button": btn, "cancel": on_cancel, "slip": Vector2.ZERO, "time": 0.0}
+				if "held" in btn:
 					btn.held = true
 				on_down.call()
 			btn.accept_event()
 	)
 
 
+func _process(delta: float) -> void:
+	var shown := false
+	for t: Dictionary in _button_touches.values():
+		t["time"] += delta
+		shown = shown or (t["cancel"].is_valid() and (t["time"] > 0.16 or t["slip"].length() > SLIP))
+	_cancel_zone.visible = shown
+
+
+const SLIP := 9.0
+
+
 func _input(event: InputEvent) -> void:
 	# Releases and drags are tracked globally: the finger may have slid off the button.
 	if event is InputEventScreenTouch and not event.pressed and _button_touches.has(event.index):
-		var t: Dictionary = _button_touches[event.index]
-		_button_touches.erase(event.index)
-		if t["button"] is HudParts.RoundButton:
-			t["button"].held = false
-		if (t["up"] as Callable).is_valid():
-			(t["up"] as Callable).call()
+		_end_touch(event.index, _cancel_zone.visible and _on_cancel_zone(event.position))
 	elif event is InputEventScreenDrag and _button_touches.has(event.index) and _button_touches[event.index]["aim"]:
-		_button_touches[event.index]["button"].slide(event.relative)
+		var t: Dictionary = _button_touches[event.index]
+		if t["cancel"].is_valid():
+			_cancel_zone.held = _on_cancel_zone(event.position)
+			if t["slip"].length() <= SLIP:
+				t["slip"] += event.relative
+				return
+		else:
+			t["button"].slide(event.relative)
 		aim_dragged_2d.emit(event.relative)
+
+
+func _on_cancel_zone(at: Vector2) -> bool:
+	return _cancel_zone.get_global_rect().grow(12.0).has_point(at)
+
+
+func _end_touch(index: int, cancelled: bool) -> void:
+	var t: Dictionary = _button_touches[index]
+	_button_touches.erase(index)
+	if "held" in t["button"]:
+		t["button"].held = false
+	_cancel_zone.held = false
+	var end: Callable = t["cancel"] if cancelled and t["cancel"].is_valid() else t["up"]
+	if end.is_valid():
+		end.call()
 
 
 func release_all_touches() -> void:
 	for i in _button_touches.keys():
-		var up: Callable = _button_touches[i]["up"]
-		if _button_touches[i]["button"] is HudParts.RoundButton:
-			_button_touches[i]["button"].held = false
-		if up.is_valid():
-			up.call()
-	_button_touches.clear()
+		_end_touch(i, true)
 	_aim_touch_index = -1
 	_joystick._reset()
 
@@ -796,8 +850,8 @@ func _build_battle_feedback() -> void:
 	_feedback_lbl = Label.new()
 	_feedback_lbl.add_theme_font_override("font", ThemeDB.fallback_font)
 	_feedback_lbl.set_anchors_preset(Control.PRESET_CENTER)
-	_feedback_lbl.offset_left = -260.0
-	_feedback_lbl.offset_right = 260.0
+	_feedback_lbl.offset_left = -420.0
+	_feedback_lbl.offset_right = 420.0
 	_feedback_lbl.offset_top = 58.0
 	_feedback_lbl.offset_bottom = 96.0
 	_feedback_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -867,7 +921,7 @@ func _build_pause_overlay() -> void:
 	_pause_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pause_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_pause_tip)
-	_set_help("Mouse  aim        Left button / Space  hold, then release\nW A S D  move        Q / Ctrl  dodge\nShift  jump        1 - 5  astras\nR  reload        Esc  pause")
+	_set_help("Mouse  aim        Left button / Space  hold, then release\nW A S D  move        Q / Ctrl  dodge\nShift  jump        1 - 5  astras: tap, or hold to aim\nR  reload        Right button  call off the astra\nEsc  pause")
 	vb.add_child(EpicUI.gap(4))
 	for d in [["RESUME", pause_pressed, true], ["RETURN TO MENU", menu_requested, false]]:
 		var b := EpicUI.button(d[0], d[2], Vector2(300, 54))

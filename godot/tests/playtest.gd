@@ -130,13 +130,16 @@ func run() -> void:
 		if s.begins_with("level="):  # duels only, at that difficulty
 			root.get_node("GameState").difficulty = int(s.trim_prefix("level="))
 			only_duels = true
+	var parts := {"screens": screens, "bow": bow, "controls": controls, "astras": astras, "phone": phone, "endings": endings}
+	for s in OS.get_cmdline_user_args():
+		if s.begins_with("only="):  # some parts, so several runs can share the work: only=bow,phone
+			var want := s.trim_prefix("only=").split(",")
+			for k in parts.keys():
+				if k not in want:
+					parts.erase(k)
 	if not only_duels:
-		await screens()
-		await bow()
-		await controls()
-		await astras()
-		await phone()
-		await endings()
+		for k in parts:
+			await parts[k].call()
 	var matches := 6
 	for s in OS.get_cmdline_user_args():
 		if s.begins_with("matches="):
@@ -316,6 +319,11 @@ func astras() -> void:
 		ok(good, "astra " + id, "%d dmg %s" % [h - o.hp, got.keys()])
 		ok(ResourceLoader.exists(d["icon_path"]), "icon exists: " + id)
 	ok(p.equipped_astras.size() == 5, "five astra slots")
+	var poses := {}
+	for id in gs.ASTRA_ORDER:
+		ok(AstraGestures.ALL.has(id) and VFXSpawner.ASTRA_PALETTES.has(id), "own gesture and colours: " + id)
+		poses[str(AstraGestures.sample(id, AstraGestures.windup(id)))] = true
+	ok(poses.size() == gs.ASTRA_ORDER.size(), "every astra has a pose of its own", poses.size())
 	fresh()
 	p.equipped_astras[0] = "vasavishakti"
 	ok(p.trigger_astra(0), "Vasavi Shakti can be thrown")
@@ -375,7 +383,9 @@ func phone() -> void:
 	touch(0, true, slot)
 	await sec(0.05)
 	touch(0, false, slot)
+	await sec(0.05)
 	ok(p.astra_cooldowns[1] > 0.0, "astra button casts by touch")
+	await astra_aiming(slot)
 	touch(2, true, Vector2(900, 250))
 	yaw = a.camera_yaw_offset
 	drag(2, Vector2(950, 250), Vector2(50, 0))
@@ -385,6 +395,70 @@ func phone() -> void:
 	a._toggle_pause()
 	ok(Input.emulate_mouse_from_touch, "menus are tappable while paused")
 	a._toggle_pause()
+
+
+## Hold an astra to aim it, call it off, press too early, press in vain.
+func astra_aiming(slot: Vector2) -> void:
+	fresh()
+	await sec(0.8)
+	var yaw: float = a.camera_yaw_offset
+	touch(0, true, slot)
+	await sec(0.3)
+	ok(p.aiming_slot == 1 and p.astra_cooldowns[1] <= 0.0, "holding an astra aims it instead of casting")
+	ok(a._astra_aim != null and a._astra_aim.visible and a.hud._cancel_zone.visible, "aiming shows the marker and the cancel zone")
+	for i in 6:
+		drag(0, slot + Vector2(-20, 0) * (i + 1), Vector2(-20, 0))
+		await sec(0.03)
+	ok(a.camera_yaw_offset != yaw, "sliding the astra thumb steers the aim", a.camera_yaw_offset - yaw)
+	touch(0, false, slot + Vector2(-120, 0))
+	await sec(0.05)
+	ok(p.astra_cooldowns[1] > 0.0 and p.aiming_slot < 0 and not a._astra_aim.visible and not a.hud._cancel_zone.visible, "lifting the thumb casts it")
+	fresh()
+	await sec(0.8)
+	var out: Vector2 = a.hud._cancel_zone.get_global_rect().get_center()
+	touch(0, true, slot)
+	await sec(0.3)
+	drag(0, out, out - slot)
+	await sec(0.05)
+	touch(0, false, out)
+	await sec(0.05)
+	ok(p.astra_cooldowns[1] <= 0.0 and p.aiming_slot < 0 and p.energy >= p.max_energy - 1.0, "the cancel zone calls the astra off")
+	touch(0, true, slot)
+	await sec(0.2)
+	a._toggle_pause()
+	a._toggle_pause()
+	ok(p.astra_cooldowns[1] <= 0.0 and p.aiming_slot < 0, "pausing does not cast a held astra")
+	fresh()
+	p.astra_cooldowns[1] = 0.25
+	touch(0, true, slot)
+	await sec(0.03)
+	touch(0, false, slot)
+	await sec(0.03)
+	ok(p.astra_cooldowns[1] < 0.3, "an early press waits", p.astra_cooldowns[1])
+	await sec(0.4)
+	ok(p.astra_cooldowns[1] > 1.0, "and casts the moment the astra is ready", p.astra_cooldowns[1])
+	fresh()
+	p.energy = 0.0
+	touch(0, true, slot)
+	await sec(0.05)
+	touch(0, false, slot)
+	ok(p.astra_cooldowns[1] <= 0.0 and a.hud._feedback_lbl.text == "NOT ENOUGH ENERGY", "a refused astra says why", a.hud._feedback_lbl.text)
+	fresh()
+	p.dodge_cooldown = 0.25
+	p.trigger_dodge()
+	ok(not p.is_dodging, "an early dodge waits")
+	await sec(0.32)
+	ok(p.is_dodging or p.dodge_cooldown > 1.0, "and rolls the moment it can")
+	await sec(0.6)
+	var g := [1e9, 0.0]
+	var boxes: Array[Control] = [a.hud._fire_charge_ring, a.hud._reload_btn]
+	boxes.append_array(a.hud._bow_cluster.get_children().filter(func(c: Node) -> bool: return c != a.hud._fire_charge_ring))
+	for s in a.hud._astra_slots:
+		boxes.append(s["panel"])
+	for i in boxes.size():
+		for j in i:
+			g[0] = minf(g[0], boxes[i].get_global_rect().get_center().distance_to(boxes[j].get_global_rect().get_center()) - (boxes[i].size.x + boxes[j].size.x) * 0.5)
+	ok(g[0] >= 6.0, "no two thumb buttons touch", g[0])
 
 
 func endings() -> void:

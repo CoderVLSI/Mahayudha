@@ -1,6 +1,6 @@
 # Handoff: Mahayudha
 
-Last updated 2026-12-28. Read this first, then `README.md`.
+Last updated 2026-12-29. Read this first, then `README.md`.
 
 ## Where things stand
 
@@ -17,14 +17,16 @@ Last updated 2026-12-28. Read this first, then `README.md`.
 - **Main menu**: `menu_stage.gd` (live battlefield, one camera shot per menu line, slow tour when idle), `menu_item.gd`, `main_menu.gd`.
 - **Battle screen**: `hud.gd` builds it for both kinds of duel, `hud_parts.gd` draws the pieces (bars with a trail of the last blow, clock ribbon, astra slots, arrow marks). `HudParts.RoundButton` is the joystick-like round button; its icons are drawn in `HudParts.Signs`, so there are no icon files. `RoundButton.make(sign, caption, size, colour)` adds another.
 - **Warriors, Astras, Play with a friend**: `epic_screen.gd` is their base; `epic_ui.gd` (panels, buttons, lettering) and `epic_tile.gd` (pictures to pick) are the shared look. All screens use one `MenuStage`, which is handed from screen to screen (`claim` / `park`); `MODES` says where the heroes stand per screen. Heroes load in the background with `set_hero`.
+- **Astras**: each of the 16 has its own effects and its own cast pose. `astra_fx.gd` holds the effects (`charge` at the hero, `loose` at the bow, `dress` and `trail` in flight, `impact`, `mark` for the ones that fall from the sky, `preview` for the menu, `warm_up` so that phones do not stutter at the first cast); `astra_gestures.gd` holds the poses, played by `hero_pose_modifier.gd`. An astra leaves the bow after `AstraGestures.windup(id)`, 0.28 to 0.42 s. Shaders are `shaders/fx_*.gdshader`. Colours are in `VFXSpawner.ASTRA_PALETTES`. A new astra needs an entry in all three, or it falls back to a plain look.
+- **Controls**: tap an astra to cast, hold it (button or keys 1 to 5) to aim it with a marker on the ground (`astra_aim.gd`), let go to cast, slide onto CANCEL or click the right mouse button to call it off. The rules are in `archer.gd` (`begin_astra_aim`, `release_astra_aim`, `cancel_astra_aim`, `astra_refusal`). Astra and dodge presses up to 0.45 s early are remembered. On touch the astras fan out around the fire button (`hud.gd` `_lay_out`), slow slides aim finely and fast ones turn quickly (`arena.gd` `_apply_touch_drag`). Aim speed and vibration are in Settings and kept in `user://controls.cfg`.
 - Difficulty Easy/Normal/Hard for both modes (`GameState.difficulty`, `archer.gd` `ai_skill`). Archer health is 1.6 times what it was.
 
 ### Tests (all pass)
 
 | Command (`godot4 --headless --path godot --fixed-fps 60 --script ...`) | Result |
 |---|---|
-| `res://tests/playtest.gd -- matches=0` | 97 checks |
-| `res://tests/playtest.gd -- level=1 matches=8` (0 easy, 1 normal, 2 hard) | bot wins 8/8, 6/8, 2/8; about 25 s a duel |
+| `res://tests/playtest.gd -- matches=0` (add `only=astras`, `only=phone,endings` or `only=screens,bow,controls` to run parts side by side) | 126 checks |
+| `res://tests/playtest.gd -- level=1 matches=8` (0 easy, 1 normal, 2 hard) | bot wins 7/8, 7/8, 2/8; about 25 to 30 s a duel |
 | `res://tests/mace_playtest.gd` | 38 checks |
 | `res://tests/menu_test.gd` | 32 checks, all menu screens |
 | `tools/online_test.sh` | a real online duel on one machine: local server and two copies of the game |
@@ -38,7 +40,7 @@ Last updated 2026-12-28. Read this first, then `README.md`.
 
 ### Android APK
 
-- `scripts/build_android.sh --release` with the release keystore variables pointing at a debug key gives a fast build for testing. Version 1.5.0 (code 5) was built this way; the arm64-only file is 130 MB (`architectures/x86_64=false` for that build only).
+- `scripts/build_android.sh --release` with the release keystore variables pointing at a debug key gives a fast build for testing. Version 1.6.0 (code 6) was built this way; the arm64-only file is 130 MB (`architectures/x86_64=false` for that build only).
 - Cloud container without the Android SDK: `apt-get install apksigner adb zipalign`, then a folder with `platform-tools/adb` and `build-tools/34.0.0/apksigner` as links serves as `ANDROID_HOME` and as `android_sdk_path` in the editor settings.
 - The debug key is not in the repo, and each container makes its own. Android refuses an update signed with another key: uninstall the old game first.
 - To see what a phone will draw: unzip `assets/` from the APK and run it with `--display-driver x11 --rendering-driver opengl3_es` (needs `libegl1 libegl-mesa0 libgles2`). Desktop OpenGL cannot read the APK's ETC2 textures and shows them black or missing.

@@ -12,6 +12,8 @@ signal took_damage(amount: float, new_hp: float, source_astra_id: String)
 signal defeated(archer: Node)
 signal evaded(archer: Node)
 signal perfect_shot(archer: Node)
+signal astra_loosed(archer: Node, astra_id: String)
+signal astra_refused(slot_index: int, reason: String)
 signal draw_state_changed(is_drawing: bool, draw_ratio: float)
 
 const ProjectileScript = preload("res://scripts/projectile.gd")
@@ -120,6 +122,14 @@ var _stride: float = 0.0
 var _anim_time: float = 0.0
 var _stride_phase: float = 0.0
 var _step_puff_timer: float = 0.0
+## An early press is remembered this long and obeyed as soon as it can be.
+const INPUT_BUFFER: float = 0.45
+var aiming_slot: int = -1  # astra held down and being aimed
+var aim_time: float = 0.0
+var _aim_by_key: bool = false
+var _queued_slot: int = -1
+var _queued_cast: float = 0.0
+var _queued_dodge: float = 0.0
 var _recoil_timer: float = 0.0
 var _hit_flinch_timer: float = 0.0
 var _hit_flinch_dir: Vector3 = Vector3.BACK
@@ -529,7 +539,11 @@ func _process_player_input(delta: float) -> void:
 		move_dir = Vector3(input_vec.x, 0.0, input_vec.y)
 
 	# Dodge
-	if Input.is_action_just_pressed("dodge") and dodge_cooldown <= 0.0 and not is_dodging:
+	_queued_dodge = maxf(0.0, _queued_dodge - delta)
+	if Input.is_action_just_pressed("dodge"):
+		_queued_dodge = INPUT_BUFFER
+	if _queued_dodge > 0.0 and dodge_cooldown <= 0.0 and not is_dodging:
+		_queued_dodge = 0.0
 		start_dodge(move_dir if move_dir.length_squared() > 0.01 else -global_transform.basis.z)
 
 	var eff_speed: float = move_speed * slow_factor * (0.68 if is_drawing else 1.0)
@@ -562,10 +576,21 @@ func _process_player_input(delta: float) -> void:
 	if is_drawing:
 		_advance_draw(delta)
 
-	# Astra hotkeys 1..5
+	# Astra hotkeys 1..5: tap to cast, hold to aim first, right mouse button to think better of it.
 	for i in range(5):
 		if Input.is_action_just_pressed("astra_%d" % (i + 1)):
-			trigger_astra(i)
+			begin_astra_aim(i)
+			_aim_by_key = aiming_slot == i
+	if aiming_slot >= 0:
+		aim_time += delta
+		if _aim_by_key and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+			cancel_astra_aim()
+		elif _aim_by_key and not Input.is_action_pressed("astra_%d" % (aiming_slot + 1)):
+			release_astra_aim()
+	if _queued_cast > 0.0:
+		_queued_cast -= delta
+		if not is_dodging and trigger_astra(_queued_slot):
+			_queued_cast = 0.0
 
 	# R key: reload quiver if empty/partial, else fire ultimate equipped Astra if ready
 	if Input.is_action_just_pressed("ultimate"):
@@ -876,6 +901,9 @@ func _can_act() -> bool:
 func trigger_dodge() -> void:
 	if not _can_act():
 		return
+	if dodge_cooldown > 0.0:
+		_queued_dodge = INPUT_BUFFER
+		return
 	var move_dir := Vector3.ZERO
 	if touch_move_vec.length_squared() > 0.04 and camera_node:
 		var cam_basis := camera_node.global_transform.basis
@@ -901,6 +929,68 @@ func can_cast_astra(slot_index: int) -> bool:
 	return energy >= float(ad.get("energy_cost", 30.0))
 
 
+## Why this astra cannot be used, or "".
+func astra_refusal(slot_index: int) -> String:
+	if can_cast_astra(slot_index):
+		return ""
+	var id: String = equipped_astras[slot_index]
+	var ad: Dictionary = _get_astra_data(id)
+	if not _can_act():
+		return "STUNNED"
+	if int(ad.get("max_uses", 0)) > 0 and int(astra_uses.get(id, 0)) >= int(ad["max_uses"]):
+		return "ALREADY SPENT"
+	if astra_cooldowns[slot_index] > 0.0:
+		return "READY IN %d s" % int(ceil(astra_cooldowns[slot_index]))
+	return "NOT ENOUGH ENERGY"
+
+
+## True when it cannot be used now but will be within the input buffer.
+func _nearly_ready(slot_index: int) -> bool:
+	var id: String = equipped_astras[slot_index]
+	var ad: Dictionary = _get_astra_data(id)
+	if int(ad.get("max_uses", 0)) > 0 and int(astra_uses.get(id, 0)) >= int(ad["max_uses"]):
+		return false
+	return match_active and not is_dead and stun_timer < INPUT_BUFFER and astra_cooldowns[slot_index] < INPUT_BUFFER \
+		and energy + energy_regen * INPUT_BUFFER >= float(ad.get("energy_cost", 30.0))
+
+
+## The button of an astra goes down. It leaves on release_astra_aim(), wherever the crosshair is by then.
+func begin_astra_aim(slot_index: int) -> void:
+	if not match_active or is_dead or slot_index < 0 or slot_index >= equipped_astras.size():
+		return
+	var why := astra_refusal(slot_index)
+	if not why.is_empty() and not _nearly_ready(slot_index):
+		astra_refused.emit(slot_index, why)
+		return
+	aiming_slot = slot_index
+	aim_time = 0.0
+	_aim_by_key = false
+
+
+func release_astra_aim() -> void:
+	var slot := aiming_slot
+	aiming_slot = -1
+	if slot < 0:
+		return
+	if is_dodging or not trigger_astra(slot):
+		if _nearly_ready(slot):
+			_queued_slot = slot
+			_queued_cast = INPUT_BUFFER
+		elif match_active and not is_dead:
+			astra_refused.emit(slot, astra_refusal(slot))
+
+
+func cancel_astra_aim() -> void:
+	aiming_slot = -1
+
+
+## Where an astra would leave from and strike, aimed as now.
+func astra_aim(astra_id: String) -> Dictionary:
+	var origin: Vector3 = _get_muzzle_position()
+	var dir: Vector3 = _get_launch_direction(origin, float(_get_astra_data(astra_id).get("speed", 40.0)), 0.0, AstraGestures.windup(astra_id))
+	return {"locked": aim_target != null, "origin": origin, "dir": dir, "target": origin + dir * minf((_get_aim_point() - origin).length(), 60.0)}
+
+
 func trigger_astra(slot_index: int) -> bool:
 	if not can_cast_astra(slot_index):
 		return false
@@ -911,10 +1001,10 @@ func trigger_astra(slot_index: int) -> bool:
 	astra_max_cooldowns[slot_index] = max(1.0, float(ad.get("cooldown", 7.0)) * cooldown_mult)
 	astra_cooldowns[slot_index] = astra_max_cooldowns[slot_index]
 
-	var origin: Vector3 = _get_muzzle_position()
-	var aim_dir: Vector3 = _get_launch_direction(origin, float(ad.get("speed", 40.0)), 0.0)
-	var reach: float = (_get_aim_point() - origin).length()
-	var target_pos: Vector3 = origin + aim_dir * minf(reach, 60.0)
+	var aim: Dictionary = astra_aim(astra_id)
+	var origin: Vector3 = aim["origin"]
+	var aim_dir: Vector3 = aim["dir"]
+	var target_pos: Vector3 = aim["target"]
 	astra_uses[astra_id] = int(astra_uses.get(astra_id, 0)) + 1
 	cancel_draw()
 
@@ -927,21 +1017,17 @@ func trigger_astra(slot_index: int) -> bool:
 
 func _execute_astra_cast(astra_id: String, origin: Vector3, aim_dir: Vector3, target_pos: Vector3) -> void:
 	var ad: Dictionary = _get_astra_data(astra_id)
-	var volley_count: int = int(ad.get("volley_count", 1))
-	var sfx_id: String = str(ad.get("sfx_id", "astra_agneyastra"))
+	var wind: float = AstraGestures.windup(astra_id)
+	shoot_cooldown = maxf(shoot_cooldown, wind + 0.10)
 	_astra_pose_timer = 0.65
 	if _rig:
-		_rig.fire("cast")
-	_recoil_timer = 0.25
-	_play_sfx(sfx_id, randf_range(0.96, 1.04), -1.0)
+		_rig.gesture(astra_id)
+	AstraFX.charge(astra_id, self, wind)
+	_play_sfx(str(ad.get("sfx_id", "astra_agneyastra")), randf_range(0.96, 1.04), -1.0)
 	var audio := get_node_or_null("/root/AudioManager")
 	if audio and audio.has_method("play_hero_astra_voice"):
 		audio.play_hero_astra_voice(character_id, astra_id)
 
-	if vfx_spawner and vfx_spawner.has_method("spawn_astra_cast"):
-		vfx_spawner.spawn_astra_cast(projectile_parent if projectile_parent else get_parent(), astra_id, origin, target_pos, display_name)
-
-	var strike := Vector3(target_pos.x, 0.0, target_pos.z)
 	if bool(ad.get("cleanse", false)):
 		burn_timer = 0.0
 		poison_timer = 0.0
@@ -949,15 +1035,30 @@ func _execute_astra_cast(astra_id: String, origin: Vector3, aim_dir: Vector3, ta
 		slow_factor = 1.0
 	if bool(ad.get("clear_arrows", false)):
 		_blow_away_incoming()
-	if int(ad.get("sky_count", 0)) > 0:
+	var sky: bool = int(ad.get("sky_count", 0)) > 0
+	if sky:
+		var strike := Vector3(target_pos.x, 0.0, target_pos.z)
+		AstraFX.mark(astra_id, _shots_parent(), strike, float(ad.get("sky_radius", 4.0)) + 1.6, float(ad.get("sky_delay", 0.45)) + float(ad.get("sky_interval", 0.12)) * int(ad["sky_count"]) + 0.8)
 		_rain_from_sky(astra_id, ad, strike)
-	elif volley_count > 1:
-		for i in range(volley_count):
-			var offset: float = float(i - (volley_count - 1) * 0.5) * 0.11
-			var spread_dir: Vector3 = aim_dir.rotated(Vector3.UP, offset).normalized()
-			_spawn_projectile(origin, spread_dir, 1.0, astra_id)
-	else:
-		_spawn_projectile(origin, aim_dir, 1.0, astra_id)
+	# The hero may step while he gathers it, so it leaves from where he is then.
+	var shift: Vector3 = origin - _get_muzzle_position()
+	get_tree().create_timer(wind, false, true).timeout.connect(func() -> void:
+		if not is_inside_tree() or is_dead or not match_active:
+			return
+		var from: Vector3 = _get_muzzle_position() + (shift if is_remote else Vector3.ZERO)
+		var dir: Vector3 = (target_pos - from).normalized() if from.distance_to(target_pos) > 2.0 else aim_dir
+		_recoil_timer = 0.25
+		AstraFX.loose(astra_id, _shots_parent(), from, dir)
+		astra_loosed.emit(self, astra_id)
+		if sky:
+			return
+		var volley: int = int(ad.get("volley_count", 1))
+		for i in volley:
+			_spawn_projectile(from, dir.rotated(Vector3.UP, (i - (volley - 1) * 0.5) * 0.11).normalized(), 1.0, astra_id))
+
+
+func _shots_parent() -> Node:
+	return projectile_parent if is_instance_valid(projectile_parent) else get_parent()
 
 
 func spawn_remote_shot(origin: Vector3, dir: Vector3, power: float, astra_id: String, remote_reach: float = 20.0) -> void:
@@ -998,7 +1099,7 @@ func _arrow_speed(power: float) -> float:
 
 
 func _spawn_projectile(origin: Vector3, dir: Vector3, power: float, astra_id: String, force_crit: bool = false, visual: String = "arrow") -> void:
-	var parent: Node = projectile_parent if is_instance_valid(projectile_parent) else get_parent()
+	var parent: Node = _shots_parent()
 	if not parent:
 		return
 	var proj: Area3D = ProjectileScript.new()
@@ -1179,14 +1280,15 @@ func _get_aim_direction(origin: Vector3) -> Vector3:
 
 ## Direction that makes a shot land on the aim point: leads a moving target and
 ## lifts the arrow just enough to cancel its drop.
-func _get_launch_direction(origin: Vector3, spd: float, grav: float) -> Vector3:
+## `wait` is how long until it leaves.
+func _get_launch_direction(origin: Vector3, spd: float, grav: float, wait: float = 0.0) -> Vector3:
 	var point: Vector3 = _get_aim_point()
 	var foe: Node3D = aim_target if is_player else opponent_node
 	var t: float = (point - origin).length() / spd
 	if is_instance_valid(foe):
 		var lead: float = aim_assist_lead if is_player else randf_range(0.35, 1.05)
 		var v: Vector3 = foe.velocity
-		point += Vector3(v.x, 0.0, v.z) * t * lead
+		point += Vector3(v.x, 0.0, v.z) * (t + wait) * lead
 		t = (point - origin).length() / spd
 	point.y += 0.5 * grav * t * t
 	return (point - origin).normalized()
