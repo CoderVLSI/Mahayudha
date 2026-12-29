@@ -6,6 +6,8 @@ extends RefCounted
 const TEX := "res://assets/textures/heroes/"
 const HEROES := ["arjuna", "karna", "bhishmacharya", "dronacharya", "kripacharya", "ashwatthama", "bhima", "duryodhana"]
 ## Stand-ins borrow these texture sets; only their body colour map is their own.
+## The story's people carry their paint in vertex colours, and metallic and roughness in UV (tools/characters/fit_story.py).
+const PAINTED := ["krishna", "abhimanyu", "yudhishthira", "nakula", "sahadeva"]
 const BORROWS := {"bhima": "ashwatthama", "duryodhana": "karna"}
 ## Albedo multipliers. Bhishma's near-white outfit is held back so sunlight does not clip it.
 const BODY_TINT := {"bhishmacharya": Color(0.66, 0.67, 0.70)}
@@ -13,6 +15,7 @@ const FACE_TINT := {"bhishmacharya": Color(0.80, 0.79, 0.79), "dronacharya": Col
 const FLASHING := ["w_body", "w_face"]
 
 static var _cache: Dictionary = {}
+static var _ramp: ImageTexture = null  # red grows with U, green with V
 
 
 static func tex(tex_name: String) -> Texture2D:
@@ -44,7 +47,7 @@ static func _textured(base: String, normal: String, color := Color.WHITE, rough 
 ## surface name -> Material. Shared between heroes of the same kind, except the
 ## body and face, which carry a per-instance hit flash.
 static func build(hero: String) -> Dictionary:
-	if not HEROES.has(hero):
+	if not HEROES.has(hero) and not PAINTED.has(hero):
 		hero = "arjuna"
 	if not _cache.has(hero):
 		_cache[hero] = _build(hero)
@@ -55,7 +58,11 @@ static func build(hero: String) -> Dictionary:
 
 
 static func _build(hero: String) -> Dictionary:
-	var out := {}
+	if PAINTED.has(hero):
+		var look := _shared()
+		for k in FLASHING:
+			look[k] = _flashing(_painted())
+		return look
 	var from: String = hero if ResourceLoader.exists(TEX + hero + "_face.jpg") else BORROWS.get(hero, hero)
 	var body := _textured(hero + "_body", from + "_body_n", BODY_TINT.get(hero, Color.WHITE))
 	body.normal_scale = 0.9
@@ -66,16 +73,43 @@ static func _build(hero: String) -> Dictionary:
 	body.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
 	body.roughness_texture = orm
 	body.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-	out["w_body"] = body
+	var out := _shared()
+	out["w_body"] = _flashing(body)
 	var face := _textured(from + "_face", "", FACE_TINT.get(hero, Color.WHITE), 0.61)
 	face.metallic_specular = 0.42
-	out["w_face"] = face
-	for k in FLASHING:
-		var m: StandardMaterial3D = out[k]
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.emission_enabled = true
-		m.emission = Color(1.0, 0.32, 0.18)
-		m.emission_energy_multiplier = 0.0
+	out["w_face"] = _flashing(face)
+	return out
+
+
+static func _flashing(m: StandardMaterial3D) -> StandardMaterial3D:
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.emission_enabled = true
+	m.emission = Color(1.0, 0.32, 0.18)
+	m.emission_energy_multiplier = 0.0
+	return m
+
+
+static func _painted() -> StandardMaterial3D:
+	var m := _plain(Color.WHITE, 1.0, 1.0)
+	m.vertex_color_use_as_albedo = true
+	m.vertex_color_is_srgb = true
+	m.metallic_specular = 0.42
+	if _ramp == null:
+		var img := Image.create(64, 64, false, Image.FORMAT_RGB8)
+		for x in 64:
+			for y in 64:
+				img.set_pixel(x, y, Color(x / 63.0, y / 63.0, 0.0))
+		_ramp = ImageTexture.create_from_image(img)
+	m.metallic_texture = _ramp
+	m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+	m.roughness_texture = _ramp
+	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	return m
+
+
+## Quiver and arrows: the same for everyone.
+static func _shared() -> Dictionary:
+	var out := {}
 	out["leather"] = _textured("leather", "leather_n", Color.WHITE, 0.62)
 	out["wood"] = _textured("wood", "wood_n", Color(0.42, 0.22, 0.10), 0.42)
 	for k in ["gold_plain", "gold_border", "gold_filigree"]:

@@ -32,7 +32,10 @@ The owner asked for the whole war, all 18 days, with cutscenes and the complete 
 - `scripts/war.gd` is the map of the war; `scripts/gita.gd` the reader: 700 verses, Sanskrit, transliteration, plain English, Besant 1922, Hindi, word by word. The credit to readgita.com (https://readgita.com, CC BY 4.0) must stay on that screen. Sources: `assets/gita/CREDITS.txt`.
 - Later wish of the owner: in the Gita scenes Arjuna calls Krishna by his many names.
 - The soldiers (`tools/world/make_soldiers.py`) are thinned from the owner's Arjuna and Karna; the music (`tools/audio/make_music.py`) is synthesised. Both are free to ship.
-- Codex makes the missing people from `3D_models.md` on the branch `codex-3d-models`. The owner has their own Bhima and Duryodhana and will send them.
+- On 2026-12-29 the owner sent Krishna, Abhimanyu, Yudhishthira, Nakula and Sahadeva (`GLBs-1.zip`, not in the repo). `tools/characters/fit_story.py --pack <dir>` repaints lips and beards, clears skin and cloth that pierced the armour, thins them from 218-356k to 68-108k triangles and fits them to the game skeleton; then `story_clips.py` (run in Blender) gives the four unarmed ones calm clips and the gestures `talk`, `bless`, `raise`, `fold`. They have no textures: colour is in the vertices, metallic and roughness in UV (`HeroMaterials.PAINTED`).
+- Krishna, Yudhishthira and Nakula act in days 1 to 5. Sahadeva and Abhimanyu are ready but not in a scene yet; Abhimanyu borrows Arjuna's bow and arrows (`HeroRig.LENDS`) until his own arrive, and is not playable before day 13 is built.
+- Krishna speaks the Gita verses on the field (`WarDays.verse_voice`); the Vishvarupa is his own model, nine times as large (`WarField.universal_form`); the discus is made in code (`WarField.discus`).
+- Codex makes the other missing people from `3D_models.md` on the branch `codex-3d-models`. The owner has their own Bhima and Duryodhana and will send them.
 - Voices: the ElevenLabs key is a network secret of the environment (host api.elevenlabs.io). On 2026-12-29 the plan had 609 characters left until about 2027-01-06; the whole story is about 14,500 characters. Ask before spending.
 
 ### Tests (all pass)
@@ -45,7 +48,7 @@ The owner asked for the whole war, all 18 days, with cutscenes and the complete 
 | `res://tests/menu_test.gd` | 34 checks, all menu screens |
 | `res://tests/campaign_test.gd` (parts: `only=words,progress,screens`, `only=story`, `only=flow`) | 87 checks: the Gita's 700 verses, all days, saving, screens, cutscenes, a day from start to end |
 | `res://tests/campaign_test.gd -- bots=3 n=8 level=1` | how hard a day is; see "Balance" |
-| `tools/online_test.sh` | a real online duel on one machine: local server and two copies of the game |
+| `tools/online_test.sh` | a real online duel on one machine: local server and two copies of the game. Needs `backend/requirements.txt`; name the right Python with `PYTHON=...` |
 | `cd backend && python -m pytest` | 5 tests |
 
 Balance on Normal, bot with a wandering aim that never picks up new astras: days 1, 2 and 4 6/6, day 3 6/8, day 5 8/8.
@@ -58,7 +61,7 @@ Balance on Normal, bot with a wandering aim that never picks up new astras: days
 
 ### Android APK
 
-- `scripts/build_android.sh --release` with the release keystore variables pointing at a debug key gives a fast build for testing. Version 1.7.0 (code 7) was built this way; the arm64-only file is 130 MB (`architectures/x86_64=false` for that build only).
+- `scripts/build_android.sh --release` with the release keystore variables pointing at a debug key gives a fast build for testing. Version 1.8.0 (code 8) was built this way; the arm64-only file is 130 MB (`architectures/x86_64=false` for that build only).
 - Cloud container without the Android SDK: `apt-get install apksigner adb zipalign`, then a folder with `platform-tools/adb` and `build-tools/34.0.0/apksigner` as links serves as `ANDROID_HOME` and as `android_sdk_path` in the editor settings.
 - The debug key is not in the repo, and each container makes its own. Android refuses an update signed with another key: uninstall the old game first.
 - To see what a phone will draw: unzip `assets/` from the APK and run it with `--display-driver x11 --rendering-driver opengl3_es` (needs `libegl1 libegl-mesa0 libgles2`). Desktop OpenGL cannot read the APK's ETC2 textures and shows them black or missing.

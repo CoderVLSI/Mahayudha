@@ -125,8 +125,8 @@ func words() -> void:
 				wrong.append(l[0])
 			for w: String in (l[2] if l.size() > 2 else "").split(" ", false):
 				var bits := w.replace("@", ":").split(":")
-				var who: String = bits[2] if bits[0] == "shot" and bits.size() > 2 else (bits[1] if ["draw", "loose", "kneel", "rise", "fall", "win", "go", "cast", "strike"].has(bits[0]) else "")
-				if not who.is_empty() and not ids.has(who):
+				var who: String = bits[2] if bits[0] == "shot" and bits.size() > 2 else (bits[1] if ["draw", "loose", "kneel", "rise", "fall", "win", "go", "cast", "strike", "home", "to", "talk", "bless", "fold", "discus", "discus_end"].has(bits[0]) else "")
+				if not who.is_empty() and (not WarDays.NAMES.has(who) or not ResourceLoader.exists("res://assets/models/%s.glb" % who)):
 					wrong.append(w)
 				if bits[0] == "light" and not WarField.LIGHTS.has(bits[1]):
 					wrong.append(w)

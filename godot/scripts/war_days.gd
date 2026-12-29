@@ -21,7 +21,7 @@ const FIRST_ASTRAS := ["agneyastra", "varunastra", "indrastra", "vayavyastra", "
 const NAMES := {
 	"sanjaya": "Sanjaya", "krishna": "Krishna", "yudhishthira": "Yudhishthira", "abhimanyu": "Abhimanyu", "vyasa": "Vyasa",
 	"arjuna": "Arjuna", "karna": "Karna", "bhishmacharya": "Bhishma", "dronacharya": "Drona", "kripacharya": "Kripa",
-	"ashwatthama": "Ashwatthama", "bhima": "Bhima", "duryodhana": "Duryodhana",
+	"ashwatthama": "Ashwatthama", "bhima": "Bhima", "duryodhana": "Duryodhana", "nakula": "Nakula", "sahadeva": "Sahadeva",
 }
 
 ## Verses as they are spoken in the scenes, where the reader's plain English only reports them.
@@ -41,15 +41,15 @@ const DAYS: Array[Dictionary] = [
 		"about": "Two armies wait on the field of Kurukshetra. Between them, Arjuna sees who he must fight, and lays down his bow.",
 		"before": [
 			["sanjaya", "O King, you cannot see the field, so Vyasa has given me the sight to see it for you. Eleven armies stand for your sons. Seven stand for the sons of Pandu.", "shot:field cheer"],
-			["sanjaya", "Before the first arrow, Yudhishthira put down his weapons and walked alone into our ranks. He touched the feet of Bhishma, of Drona and of Kripa, and asked their leave to fight them. They blessed him.", "shot:two@bhishmacharya light:morning"],
-			["arjuna", "Krishna, drive my chariot between the two armies. Let me see who has come to die here.", "shot:chariot@arjuna"],
+			["sanjaya", "Before the first arrow, Yudhishthira put down his weapons and walked alone into our ranks. He touched the feet of Bhishma, of Drona and of Kripa, and asked their leave to fight them. They blessed him.", "shot:two@yudhishthira to:bhishmacharya go:yudhishthira:4.4 fold:yudhishthira light:morning"],
+			["arjuna", "Krishna, drive my chariot between the two armies. Let me see who has come to die here.", "shot:over@arjuna to:krishna home:yudhishthira"],
 			["sanjaya", "He looked, and saw grandfathers, teachers, uncles, brothers, sons and friends, on both sides.", "shot:red"],
-			["arjuna", "My limbs fail. My mouth is dry. Gandiva slips from my hand. What is a kingdom to me, if these are the people I must kill for it?", "shot:close@arjuna kneel:arjuna"],
+			["arjuna", "My limbs fail. My mouth is dry. Gandiva slips from my hand. What is a kingdom to me, if these are the people I must kill for it?", "shot:close@arjuna to:krishna kneel:arjuna"],
 			["@", "1.47"],
-			["sanjaya", "Then, between the two armies, Krishna spoke to him.", "shot:sun@arjuna"],
-			["@", "2.3", "shot:close@arjuna"], ["@", "2.20", "shot:field"], ["@", "2.47", "shot:sun@arjuna"], ["@", "4.7", "shot:chariot@arjuna"], ["@", "4.8", "shot:chariot@arjuna"],
+			["sanjaya", "Then, between the two armies, Krishna spoke to him.", "shot:two@krishna to:arjuna"],
+			["@", "2.3", "shot:close@krishna to:arjuna"], ["@", "2.20", "shot:two@krishna to:arjuna"], ["@", "2.47", "shot:medium@krishna to:arjuna"], ["@", "4.7", "shot:low@krishna to:arjuna bless:krishna"], ["@", "4.8", "shot:close@krishna to:arjuna bless:krishna"],
 			["sanjaya", "Arjuna asked to see him as he truly is. And Krishna showed him: all the worlds in one body, brighter than a thousand suns, and every warrior on this field rushing into its mouths like rivers to the sea.", "shot:vision@arjuna light:vision vision rise:arjuna"],
-			["@", "11.32", "shot:vision@arjuna"], ["@", "11.33", "shot:vision@arjuna"], ["@", "18.66", "shot:face@arjuna light:morning vision_end"], ["@", "18.73", "shot:sun@arjuna"],
+			["@", "11.32", "shot:vision@arjuna"], ["@", "11.33", "shot:vision@arjuna"], ["@", "18.66", "shot:close@krishna to:arjuna light:morning vision_end bless:krishna"], ["@", "18.73", "shot:over@arjuna to:krishna"],
 			["sanjaya", "Arjuna took up his bow. The conches sounded, and the sky shook.", "shot:low@arjuna light:morning conch cheer draw:arjuna"],
 		],
 		"battles": [{
@@ -65,8 +65,8 @@ const DAYS: Array[Dictionary] = [
 		"title": "The Heron and the Patriarch", "book": "Bhishma Parva", "verse": "2.38", "gift": "nagastra",
 		"about": "The Pandavas draw up in the shape of a great heron. Arjuna sets out to stop Bhishma, and the two are so evenly matched that both armies stand and watch.",
 		"before": [
-			["yudhishthira", "Yesterday he burned through us like fire through dry grass. If no one stops the grandfather, there will be no army left to lead.", "shot:blue"],
-			["arjuna", "Take me to him, Krishna.", "shot:close@arjuna"],
+			["yudhishthira", "Yesterday he burned through us like fire through dry grass. If no one stops the grandfather, there will be no army left to lead.", "shot:medium@yudhishthira to:arjuna"],
+			["arjuna", "Take me to him, Krishna.", "shot:close@arjuna to:krishna"],
 			["krishna", "Then look well, Arjuna. That is the chariot with the palm-tree banner. No one has ever beaten the man who stands in it.", "shot:chariot@bhishmacharya"],
 			["@", "2.38"],
 		],
@@ -86,10 +86,10 @@ const DAYS: Array[Dictionary] = [
 			["duryodhana", "Grandfather, you love the Pandavas. If you will not fight them, tell me, and I will send for Karna.", "shot:medium@duryodhana"],
 			["bhishmacharya", "I have told you many times that they cannot be beaten. But today I will do what an old man can. Watch.", "shot:close@bhishmacharya"],
 			["sanjaya", "He was everywhere at once, O King. Wherever they looked, they saw Bhishma. And Arjuna's arrows were gentle, for he could not forget whose lap he had sat in.", "shot:sky volley_red cast:bhishmacharya:agneyastra"],
-			["sanjaya", "Then Krishna leapt down from the chariot, the discus burning in his hand, and ran at Bhishma.", "shot:back@arjuna thunder"],
-			["bhishmacharya", "Come, Lord of the world! To die by your hand would be an honour in all three worlds.", "shot:low@bhishmacharya"],
-			["arjuna", "Krishna, stop! You swore you would not fight. Keep your word, and I will keep mine. I will hold nothing back.", "shot:face@arjuna"],
-			["@", "3.22"],
+			["sanjaya", "Then Krishna leapt down from the chariot, the discus burning in his hand, and ran at Bhishma.", "shot:walk@krishna to:bhishmacharya discus:krishna raise:krishna go:krishna:4.6 thunder"],
+			["bhishmacharya", "Come, Lord of the world! To die by your hand would be an honour in all three worlds.", "shot:over@bhishmacharya to:krishna raise:krishna"],
+			["arjuna", "Krishna, stop! You swore you would not fight. Keep your word, and I will keep mine. I will hold nothing back.", "shot:close@arjuna to:krishna raise:krishna go:arjuna:1.6"],
+			["@", "3.22", "shot:medium@krishna to:arjuna discus_end:krishna"],
 		],
 		"battles": [{
 			"hero": "arjuna", "foe": "bhishmacharya", "goal": "Hold nothing back: drive Bhishma from the field", "rule": "", "skill": 0.16, "hp": 0.72, "light": "storm",
@@ -97,7 +97,7 @@ const DAYS: Array[Dictionary] = [
 		}],
 		"after": [
 			["sanjaya", "Arjuna drew Gandiva to his ear and loosed the weapon of Indra, and a rain of fire-bright arrows fell on our army until the sun went down.", "shot:sky volley fire_red cast:arjuna:indrastra"],
-			["krishna", "Now you are fighting.", "shot:sun@arjuna light:dusk win:arjuna"],
+			["krishna", "Now you are fighting.", "shot:medium@krishna to:arjuna light:dusk win:arjuna"],
 		],
 	},
 	{
@@ -115,6 +115,8 @@ const DAYS: Array[Dictionary] = [
 		}],
 		"after": [
 			["sanjaya", "Eight of your sons died by Bhima's hand that day, O King.", "shot:back@bhima"],
+			["yudhishthira", "Come here, brother. Tonight the whole camp is saying your name.", "shot:medium@yudhishthira to:bhima"],
+			["nakula", "Eight in one day! Leave some of the war for us.", "shot:close@nakula to:bhima"],
 			["sanjaya", "At dusk Ghatotkacha, Bhima's giant son, filled the field with illusions, and Bhishma called our army back to camp.", "shot:field light:night"],
 		],
 	},
@@ -457,6 +459,11 @@ const DAYS: Array[Dictionary] = [
 
 static func label(i: int) -> String:
 	return "AFTER THE WAR" if DAYS[i].has("epilogue") else "DAY %d" % (i + 1)
+
+
+## Who says a verse of the Gita. All but a few of those shown are Krishna's own words.
+static func verse_voice(ref: String) -> String:
+	return {"1.47": "", "18.73": "arjuna", "18.78": "sanjaya"}.get(ref, "krishna")
 
 
 static func portrait(who: String) -> Texture2D:

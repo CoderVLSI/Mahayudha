@@ -7,6 +7,10 @@ extends Node3D
 const RUN_SPEED := 8.0
 const WALK_SPEED := 2.0
 const LOOPS := ["idle", "aim_hold", "air", "stun", "walk_f", "walk_b", "walk_l", "walk_r", "run_f", "run_b", "run_l", "run_r"]
+## What people without a weapon do with their hands, over the clips below (tools/characters/story_clips.py).
+const MANNERS := ["talk", "bless", "raise", "fold"]
+## Whose bow, arrows and chariot serve someone who has none of their own.
+const LENDS := {"abhimanyu": "arjuna"}
 const UPPER := ["spine1", "spine2", "spine3", "neck", "head", "clavicle", "upperarm", "forearm", "hand", "finger"]
 
 var skeleton: Skeleton3D = null
@@ -27,6 +31,8 @@ var _reload_total := 1.25
 var _flash := 0.0
 var _gesture_hold := 0.0
 var _busy := 0.0  # rolling
+var manner := ""  # one of MANNERS
+var _manners := {}  # name -> how far it is blended in
 
 
 ## Returns false when the hero model is missing so callers can fall back.
@@ -51,13 +57,16 @@ func setup(hero: String) -> bool:
 	materials = HeroMaterials.apply(inst, hero)
 	for n in inst.find_children("*", "MeshInstance3D", true, false):
 		(n as MeshInstance3D).extra_cull_margin = 1.5
-	for a in LOOPS:
+	for a in LOOPS + MANNERS:
 		if player.has_animation(a):
 			player.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 	_build_tree(inst)
 	pose = HeroPoseModifier.new()
 	skeleton.add_child(pose)
 	pose.setup(skeleton)
+	if player.has_animation("talk"):
+		return true  # comes without a weapon
+	hero = LENDS.get(hero, hero)
 	bow = HeroBow.new()
 	skeleton.add_child(bow)
 	if bow.setup(hero):
@@ -126,6 +135,16 @@ func _build_tree(inst: Node) -> void:
 	bt.connect_node("air", 0, "loco_speed")
 	bt.connect_node("air", 1, "air_anim")
 	var last := "air"
+	for m: String in MANNERS:
+		if player.has_animation(m):
+			var over := AnimationNodeBlend2.new()
+			_filter(over)
+			bt.add_node(m + "_anim", _anim(m))
+			bt.add_node(m, over)
+			bt.connect_node(m, 0, last)
+			bt.connect_node(m, 1, m + "_anim")
+			last = m
+			_manners[m] = 0.0
 	# Aim layer: the draw clip is scrubbed by the actual draw ratio.
 	bt.add_node("draw_anim", _anim("draw"))
 	bt.add_node("draw_seek", AnimationNodeTimeSeek.new())
@@ -258,6 +277,9 @@ func update_state(delta: float, local_velocity: Vector3, grounded: bool, drawing
 	tree.set("parameters/loco_speed/scale", clampf(speed / walk, 0.8, 1.0) if speed < walk else clampf(speed / maxf(m.length(), 0.01), 0.9, 1.35))
 	_air = move_toward(_air, 0.0 if grounded else 1.0, delta * 7.0)
 	tree.set("parameters/air/blend_amount", _air)
+	for k: String in _manners:
+		_manners[k] = move_toward(_manners[k], 1.0 if manner == k else 0.0, delta * 1.9)
+		tree.set("parameters/%s/blend_amount" % k, smoothstep(0.0, 1.0, _manners[k]))
 	_aim = move_toward(_aim, 1.0 if drawing else 0.0, delta * (9.0 if drawing else 4.5))
 	_draw = lerpf(_draw, draw_ratio if drawing else 0.0, 1.0 - exp(-22.0 * delta))
 	tree.set("parameters/aim/blend_amount", smoothstep(0.0, 1.0, _aim))

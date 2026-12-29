@@ -141,6 +141,72 @@ static func volley(field: Node3D, from_side: Vector3, count := 220, fire := fals
 
 
 ## The form of the universe, as light: rings within rings, and everything on the field drawn into it.
+## The Vishvarupa: Krishna as tall as a hill, inside the light.
+static func universal_form(into: Node3D, feet: Vector3, before: Vector3) -> void:
+	var k := HeroRig.new()
+	into.add_child(k)
+	if not k.setup("krishna"):
+		return
+	k.pose.active = false  # the cloth is reckoned in metres of a man
+	k.scale = Vector3.ONE * 9.0
+	k.global_position = feet
+	var to := before - feet
+	k.global_rotation = Vector3(0, atan2(-to.x, -to.z), 0)
+	k.tree.set("parameters/bless/blend_amount", 1.0)
+	for m: String in HeroMaterials.FLASHING:
+		var mat: StandardMaterial3D = k.materials[m]
+		mat.emission = Color(1.0, 0.62, 0.24)
+		mat.disable_fog = true
+		mat.rim_enabled = true
+		mat.rim = 1.0
+		var tw := k.create_tween()
+		tw.tween_property(mat, "emission_energy_multiplier", 0.16, 1.6).from(2.0)
+
+
+## Krishna's discus: a wheel of fire with a bright edge, turning above the hand.
+static func discus() -> Node3D:
+	var n := Node3D.new()
+	n.position = Vector3(0, 0.24, 0)  # just above the raised finger
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(1.0, 0.74, 0.28)
+	gold.metallic = 0.9
+	gold.roughness = 0.22
+	gold.emission_enabled = true
+	gold.emission = Color(1.0, 0.56, 0.16)
+	gold.emission_energy_multiplier = 1.1
+	var wheel := Node3D.new()
+	n.add_child(wheel)
+	for r: float in [0.20, 0.055]:
+		var t := TorusMesh.new()
+		t.inner_radius = r - 0.022
+		t.outer_radius = r + 0.012
+		t.rings = 40
+		t.ring_segments = 8
+		t.material = gold
+		var mi := MeshInstance3D.new()
+		mi.mesh = t
+		mi.scale.y = 0.45
+		wheel.add_child(mi)
+	for i in 24:
+		var p := PrismMesh.new()  # twelve spokes, twelve teeth
+		p.size = Vector3(0.020, 0.15, 0.008) if i < 12 else Vector3(0.05, 0.055, 0.006)
+		p.material = gold
+		var mi := MeshInstance3D.new()
+		mi.mesh = p
+		var a := TAU * i / 12.0
+		mi.position = Vector3(cos(a), 0, sin(a)) * (0.125 if i < 12 else 0.232)
+		mi.basis = Basis(Vector3(-sin(a), 0, cos(a)), Vector3(cos(a), 0, sin(a)), Vector3(0, -1, 0))
+		wheel.add_child(mi)
+	wheel.create_tween().set_loops().tween_property(wheel, "rotation:y", TAU, 0.7).from(0.0)
+	AstraFX._disc(n, AstraFX.GLOW, Vector3.ZERO, 0.62, Color(1.0, 0.85, 0.5), Color(1.0, 0.42, 0.1), true, {"fade": 0.8})
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.68, 0.32)
+	l.omni_range = 4.0
+	l.light_energy = 0.7
+	n.add_child(l)
+	return n
+
+
 static func vision(field: Node3D, at: Vector3) -> Node3D:
 	var n := Node3D.new()
 	field.add_child(n)
@@ -169,6 +235,7 @@ static func vision(field: Node3D, at: Vector3) -> Node3D:
 	var l := OmniLight3D.new()
 	l.light_color = Color(1.0, 0.78, 0.42)
 	l.omni_range = 60.0
+	l.position = ALONG * 7.0 + Vector3(0, 6, 0)  # behind whoever stands in the light
 	l.light_energy = 0.0
 	n.add_child(l)
 	l.create_tween().tween_property(l, "light_energy", 7.0, 2.4)

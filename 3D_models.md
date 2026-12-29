@@ -19,6 +19,8 @@ The game is a Mahabharata battler (Godot 4.3, Android phones). Its story campaig
 8. Each file under 40 MB. No Git LFS.
 9. These are sacred and beloved figures. Make them dignified: no gore, no revealing clothing, no horns or fangs on human characters.
 
+10. **Already delivered on 2026-12-29, do not make them again:** Krishna, Abhimanyu, Yudhishthira, Nakula and Sahadeva (numbers 1, 2, 3, 14 and 15 in section 5). Their weapons in section 7 are still wanted. That leaves 11 characters.
+
 ## 2. Folder layout
 
 ```text
@@ -28,7 +30,7 @@ Mahayudha/
 ├── tools/                 (do not touch)
 └── incoming_models/       <- EVERYTHING GOES HERE
     ├── REPORT.md
-    ├── characters/        16 .glb
+    ├── characters/        11 .glb
     ├── army/               3 .glb
     ├── weapons/            9 .glb
     └── previews/           one .png per model: front and back, 1024 px high

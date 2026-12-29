@@ -117,8 +117,9 @@ def quats(R):
     return q[:, [1, 2, 3, 0]].astype(np.float32)
 
 
-def bake(path):
-    j, B = load(path); o = Rest(j, B); S = Solver(o); node = {n["name"]: i for i, n in enumerate(j["nodes"])}; names = [b[0] for b in o.bones if not b[0].startswith(K.ANIMATED_SKIP)]; old = K.build_clips(); allc = {n: old[n] for n in KEEP}; allc.update(build())
+def bake(path, clips=None):
+    """clips: another set {name: (pose at time t, seconds, loops)} in place of the mace set."""
+    j, B = load(path); o = Rest(j, B); S = Solver(o); node = {n["name"]: i for i, n in enumerate(j["nodes"])}; names = [b[0] for b in o.bones if not b[0].startswith(K.ANIMATED_SKIP)]; old = K.build_clips(); allc = clips or {**{n: old[n] for n in KEEP}, **build()}
     # copy everything except the old animations
     used = set()
     for m in j["meshes"]:
@@ -133,7 +134,7 @@ def bake(path):
     for name, (fn, T, loop) in allc.items():
         nf = int(round(T * K.FPS)); L = np.zeros((nf + 1, 3)); Q = {n: [] for n in names}
         for f in range(nf + 1):
-            q = fn(f / nf * T if f < nf or not loop else 0.0); q = hold(S, q) if "G" in q else dict(q, cR=np.array(MACE_FIST)); G, hp = S.solve(q); L[f] = C @ hp
+            q = fn(f / nf * T if f < nf or not loop else 0.0); q = hold(S, q) if "G" in q else q if clips else dict(q, cR=np.array(MACE_FIST)); G, hp = S.solve(q); L[f] = C @ hp
             for n in names:
                 i = o.bi[n]; p = S.par[i]; g = C @ G[i] @ C.T @ o.R0[n]; Q[n].append((np.eye(3) if p is None else C @ G[p] @ C.T @ o.R0[o.bones[p][0]]).T @ g)
         t = W.add((np.arange(nf + 1) / nf * T).astype(np.float32), "SCALAR", minmax=True); an = {"name": name, "channels": [], "samplers": []}

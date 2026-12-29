@@ -6,15 +6,17 @@ extends "res://scripts/arena.gd"
 ##   a shot        any name in _frame(), or shot@someone to put them in the picture
 ##   volley, volley_red, fire_red, cheer, conch, thunder, quake, vision, vision_end
 ##   light:dusk    the hour changes          draw:x  loose:x  kneel:x  rise:x  fall:x  go:x:metres
-##   cast:x:astra  strike:x:blow             win:x
+##   cast:x:astra  strike:x:blow             win:x           home:x (back to their place)
+##   to:x          who the line, or the person in the picture, is turned to
+##   talk:x  bless:x  raise:x  fold:x            what the hands of someone unarmed do; a speaker talks anyway
+##   discus:x  discus_end:x                  the Sudarshana in the right hand
 ## Without one, the camera finds its own shots. A tap goes on, SKIP leaves, and a line waits for its
 ## voice if assets/audio/voices/story_<day>_<part>_<line>.mp3 exists.
 
 const RED_SIDE := ["bhishmacharya", "dronacharya", "kripacharya", "karna", "ashwatthama", "duryodhana"]
-const STAND_IN := {"abhimanyu": "arjuna"}
 const FACE_SHOTS := ["close", "over", "low", "medium"]
 const WIDE_SHOTS := ["field", "two", "blue", "chariot", "sun", "red"]
-const SPOTS := [[3.3, 0.0], [4.3, 2.5], [5.2, -2.3]]  # towards the middle, along the line
+const SPOTS := [[3.3, 0.0], [4.3, 2.5], [5.2, -2.3], [6.3, -4.0]]  # towards the middle, along the line
 
 var part := "before"
 var lines: Array = []
@@ -38,6 +40,9 @@ var _wides := 0
 var _frozen := {}  # where the actors stood when the shot began
 var _shake := 0.0
 var _omen: Node3D = null
+var _fill: OmniLight3D  # what a film crew holds up beside the lens
+var _discs := {}
+var _verse_words := 0.0  # how long the voice of a verse goes on
 var _ready_to_play := false
 var _leaving := false
 
@@ -79,6 +84,12 @@ func _ready() -> void:
 	camera.near = 0.08
 	camera.far = 420.0
 	add_child(camera)
+	_fill = OmniLight3D.new()
+	_fill.light_color = Color(1.0, 0.90, 0.78)
+	_fill.omni_range = 7.0
+	_fill.omni_attenuation = 0.8
+	_fill.light_specular = 0.25
+	add_child(_fill)
 	_troops = WarField.armies(self, 230)
 	var opened := Time.get_ticks_msec()
 	await _bring_cast(_cast(b))
@@ -108,19 +119,24 @@ func _clearing() -> float:
 # --- Who is on the field --------------------------------------------------------
 
 static func model_of(who: String) -> String:
-	for id in [who, STAND_IN.get(who, "")]:
-		if not id.is_empty() and ResourceLoader.exists("res://assets/models/%s.glb" % id):
-			return id
-	return ""
+	return who if WarDays.NAMES.has(who) and ResourceLoader.exists("res://assets/models/%s.glb" % who) else ""
 
 
-## The two who fight, and those who speak: four at most, for the phone's sake.
+static func voice_of(l: Array) -> String:
+	return WarDays.verse_voice(l[1]) if l[0] == "@" else l[0]
+
+
+## The two who fight, those who speak, and those the directions name: five at most, for the phone's sake.
 func _cast(b: Dictionary) -> Array:
 	var out: Array = [b["hero"], b["foe"]]
 	for l: Array in lines:
-		var id := model_of(l[0]) if l[0] != "@" else ""
-		if not id.is_empty() and not out.has(id) and out.size() < 4:
-			out.append(id)
+		var named: Array = [voice_of(l)]
+		for w: String in (l[2] if l.size() > 2 else "").split(" ", false):
+			named.append_array(w.replace("@", ":").split(":").slice(1))
+		for n: String in named:
+			var id := model_of(n)
+			if not id.is_empty() and not out.has(id) and out.size() < 5:
+				out.append(id)
 	return out
 
 
@@ -143,7 +159,7 @@ func _bring_cast(ids: Array) -> void:
 	var count := {true: 0, false: 0}
 	for id: String in ids:
 		var red: bool = RED_SIDE.has(id)
-		var spot: Array = SPOTS[mini(count[red], 2)]
+		var spot: Array = SPOTS[mini(count[red], SPOTS.size() - 1)]
 		count[red] += 1
 		var mace: bool = get_node("/root/GameState").MACE_FIGHTERS.has(id)
 		var rig: HeroRig = MaceRig.new() if mace else HeroRig.new()
@@ -152,7 +168,7 @@ func _bring_cast(ids: Array) -> void:
 		var side := WarField.BLUE * (-1.0 if red else 1.0)
 		rig.position = side * float(spot[0]) + WarField.ALONG * float(spot[1])
 		var head := rig.skeleton.find_bone("head")
-		_actors[id] = {"rig": rig, "mace": mace, "red": red, "now": rig.skeleton.get_bone_global_rest(head).origin.y + 0.10, "face": Vector3.ZERO, "goal": rig.position, "draw": -1.0, "aim": -side}
+		_actors[id] = {"rig": rig, "mace": mace, "red": red, "now": rig.skeleton.get_bone_global_rest(head).origin.y + 0.10, "face": Vector3.ZERO, "goal": rig.position, "home": rig.position, "draw": -1.0, "aim": -side}
 		rig.rotation.y = _yaw_to(side)
 		if not mace and count[red] == 1:
 			var c := WarChariot.new()
@@ -205,17 +221,10 @@ func _build_ui(c: Dictionary) -> void:
 	_verse = VBoxContainer.new()
 	_verse.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_verse.offset_top = 62
-	_verse.offset_bottom = -142
-	_verse.alignment = BoxContainer.ALIGNMENT_CENTER
-	_verse.add_theme_constant_override("separation", 6)
+	_verse.offset_bottom = -10
+	_verse.alignment = BoxContainer.ALIGNMENT_END
+	_verse.add_theme_constant_override("separation", 0)
 	_verse.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var veil := ColorRect.new()
-	veil.name = "Veil"
-	veil.color = Color(0.03, 0.012, 0.02, 0.0)
-	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_layer.add_child(veil)
-	_layer.move_child(veil, 0)
 	_layer.add_child(_verse)
 	var talk := HBoxContainer.new()
 	talk.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -290,12 +299,12 @@ func _next() -> void:
 	_voice.stop()
 	var is_verse: bool = l[0] == "@"
 	var words: String = "" if is_verse else l[1]
-	var veil := _layer.get_node("Veil") as ColorRect
-	create_tween().tween_property(veil, "color:a", 0.62 if is_verse else 0.0, 0.5)
+	create_tween().set_trans(Tween.TRANS_SINE).tween_property(_bars[1], "offset_top", -206.0 if is_verse else -138.0, 0.5)
 	for n in _verse.get_children():
 		n.queue_free()
 	if is_verse:
 		words = _show_verse(l[1])
+		_verse_words = 1.2 + words.length() * 0.05
 	else:
 		_who.text = WarDays.NAMES[l[0]].to_upper()
 		_words.text = words
@@ -320,15 +329,15 @@ func _show_verse(ref: String) -> String:
 	_war_state.mark_read(int(p[0]), int(p[1]))
 	var rows: Array = []
 	for s: String in v["sa"]:
-		rows.append(EpicUI.text(s, 32, Color(1.0, 0.90, 0.66)))
-	rows.append(EpicUI.gap(8))
+		rows.append(EpicUI.text(s, 28, Color(1.0, 0.90, 0.66)))
+	rows.append(EpicUI.gap(4))
 	var meaning: String = WarDays.SPOKEN.get(ref, v["en"])
-	var en := EpicUI.text(meaning, 23)
+	var en := EpicUI.text(meaning, 21)
 	en.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	en.custom_minimum_size.x = 860
+	en.custom_minimum_size.x = 980
 	en.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	rows.append(en)
-	rows.append(EpicUI.text("%s   ·   Bhagavad Gita %s" % [v["by"], ref], 17, EpicUI.MUTED))
+	rows.append(EpicUI.text("%s   ·   Bhagavad Gita %s" % [v["by"], ref], 15, EpicUI.MUTED))
 	for i in rows.size():
 		var c: Control = rows[i]
 		if c is Label:
@@ -384,7 +393,7 @@ func _go(scene: String) -> void:
 # --- Direction ------------------------------------------------------------------
 
 func _direct(l: Array) -> void:
-	var who := "" if l[0] == "@" else model_of(l[0])
+	var who := model_of(voice_of(l))
 	if not _actors.has(who):
 		who = ""
 	if not who.is_empty() and who != _speaker:
@@ -395,15 +404,20 @@ func _direct(l: Array) -> void:
 	var shot := ""
 	var about := who
 	var doing: Array = []
+	var turned := ""
+	for id: String in _actors:
+		_actors[id]["manner"] = ""
 	for w: String in (l[2] if l.size() > 2 else "").split(" ", false):
 		if w.begins_with("shot:"):
 			var s := w.trim_prefix("shot:").split("@")
 			shot = s[0]
 			about = s[1] if s.size() > 1 else about
+		elif w.begins_with("to:"):
+			turned = w.trim_prefix("to:")
 		else:
 			doing.append(w)
 	if shot.is_empty():
-		if l[0] == "@":
+		if l[0] == "@" and who.is_empty():
 			shot = "sun"
 		elif who.is_empty():
 			shot = WIDE_SHOTS[_wides % WIDE_SHOTS.size()]
@@ -413,6 +427,10 @@ func _direct(l: Array) -> void:
 			_faces += 1
 	if about.is_empty():
 		about = _actors.keys()[0]
+	if _actors.has(turned):
+		_partner = turned
+		_actors[about]["face"] = _actors[turned]["rig"].position
+		_actors[turned]["face"] = _actors[about]["rig"].position
 	for id: String in _actors:  # listeners turn to the speaker, the speaker to whom they answer
 		if who.is_empty():
 			continue
@@ -469,10 +487,16 @@ func _do(d: PackedStringArray) -> void:
 		"vision":
 			var s: Vector3 = _frozen[_subject]["p"]
 			_omen = WarField.vision(self, s + WarField.ALONG * 40.0 + Vector3(0, 13.5, 0))
+			for id: String in _actors:
+				_actors[id]["rig"].visible = id == _subject
+			if _actors.has("krishna"):
+				WarField.universal_form(_omen, s + WarField.ALONG * 40.0, s)
 			_audio.play_sfx("astra_brahmastra", 0.6, -4.0)
 		"vision_end":
 			if is_instance_valid(_omen):
 				_omen.queue_free()
+			for id: String in _actors:
+				_actors[id]["rig"].visible = true
 			_flash()
 	if a.is_empty():
 		return
@@ -493,6 +517,22 @@ func _do(d: PackedStringArray) -> void:
 			rig.set_state("alive")
 		"win":
 			rig.set_state("victory")
+		"talk", "bless", "raise", "fold":
+			a["manner"] = d[0]
+		"home":
+			a["goal"] = a["home"]
+			rig.position = a["home"]
+			_frozen[d[1]]["p"] = a["home"]
+		"discus":
+			var hand := BoneAttachment3D.new()
+			hand.bone_name = "hand.R"
+			rig.skeleton.add_child(hand)
+			hand.add_child(WarField.discus())
+			_discs[d[1]] = hand
+		"discus_end":
+			if _discs.has(d[1]):
+				_discs[d[1]].queue_free()
+				_discs.erase(d[1])
 		"go":
 			a["goal"] = rig.position + (a["face"] - rig.position).normalized() * float(d[2])
 			_frozen[d[1]]["p"] = a["goal"]
@@ -559,7 +599,9 @@ func _drive(id: String, delta: float) -> void:
 	if rig._state in ["alive", "victory"]:
 		rig.rotation.y = lerp_angle(rig.rotation.y, atan2(-aim.x, -aim.z), 1.0 - exp(-5.0 * delta))
 	# Whoever speaks moves their head with the words.
-	var nod := sin(_line_t * 5.3) * 0.035 + sin(_line_t * 8.9) * 0.02 if id == _speaker and _words.visible_ratio < 1.0 else 0.0
+	var speaking: bool = id == _speaker and (_words.visible_ratio < 1.0 if _words.visible else _line_t < _verse_words)
+	var nod := sin(_line_t * 5.3) * 0.035 + sin(_line_t * 8.9) * 0.02 if speaking else 0.0
+	rig.manner = a.get("manner", "") if not a.get("manner", "").is_empty() else ("talk" if id == _speaker and (speaking or rig.manner == "talk" and _line_t < _line_len - 0.6) else "")
 	var look := aim + Vector3(0, nod, 0)
 	var local := rig.global_basis.inverse() * vel
 	# The camera follows a head that sinks or falls.
@@ -633,6 +675,9 @@ func _shoot(delta: float) -> void:
 	_shake = maxf(0.0, _shake - delta * 1.2)
 	sway += Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.14 * _shake
 	camera.fov = v[2]
+	var close_up: bool = _shot in ["face", "close", "over", "low", "medium", "walk", "two"]
+	_fill.position = v[0].lerp(v[1], 0.25) + (v[1] - v[0]).normalized().cross(Vector3.UP) * 0.8 * _side + Vector3(0, 0.5, 0)
+	_fill.light_energy = lerpf(_fill.light_energy, (0.55 if _light in ["night", "storm"] else 0.95) if close_up else 0.0, 1.0 if _shot_t < 0.06 else 0.1)
 	# The black bars leave the picture 40 of 720 lines higher than the screen's middle.
 	var low := (v[0] as Vector3).distance_to(v[1]) * tan(deg_to_rad(v[2] * 0.5)) * 0.111
 	camera.look_at_from_position(v[0] + sway, v[1] + sway * 0.5 - Vector3(0, low, 0))
