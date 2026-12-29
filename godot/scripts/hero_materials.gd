@@ -4,13 +4,11 @@ extends RefCounted
 ## quiver looks are built here; plain metals and gems keep their GLB values.
 
 const TEX := "res://assets/textures/heroes/"
-const HEROES := ["arjuna", "karna", "bhishmacharya", "dronacharya", "kripacharya", "ashwatthama", "bhima", "duryodhana"]
-## Stand-ins borrow these texture sets; only their body colour map is their own.
+const HEROES := ["arjuna", "karna", "bhishmacharya", "dronacharya", "kripacharya", "ashwatthama"]
 ## The story's people carry their paint in vertex colours, and metallic and roughness in UV (tools/characters/fit_story.py).
 const PAINTED := ["krishna", "abhimanyu", "yudhishthira", "nakula", "sahadeva", "sanjaya", "dhritarashtra", "iravan", "uttara", "yuyutsu", "chekitana",
 	"dhrishtadyumna", "dushasana", "jayadratha", "shalya", "ghatotkacha", "satyaki", "shikhandi", "shakuni", "vikarna", "bhagadatta", "drupada", "virata", "kritavarma", "bhurishravas",
 	"bahlika", "susharma", "alambusha", "prativindhya", "sutasoma", "shrutakarma", "shatanika", "shrutasena", "bhima", "duryodhana"]
-const BORROWS := {"bhima": "ashwatthama", "duryodhana": "karna"}
 ## Albedo multipliers. Bhishma's near-white outfit is held back so sunlight does not clip it.
 const BODY_TINT := {"bhishmacharya": Color(0.66, 0.67, 0.70)}
 const FACE_TINT := {"bhishmacharya": Color(0.80, 0.79, 0.79), "dronacharya": Color(0.90, 0.89, 0.88)}
@@ -65,7 +63,7 @@ static func _build(hero: String) -> Dictionary:
 		for k in FLASHING:
 			look[k] = _flashing(_painted())
 		return look
-	var from: String = hero if ResourceLoader.exists(TEX + hero + "_face.jpg") else BORROWS.get(hero, hero)
+	var from: String = hero
 	var body := _textured(hero + "_body", from + "_body_n", BODY_TINT.get(hero, Color.WHITE))
 	body.normal_scale = 0.9
 	body.metallic = 1.0

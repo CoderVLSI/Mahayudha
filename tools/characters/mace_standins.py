@@ -1,8 +1,7 @@
-"""Stand-in Bhima and Duryodhana, and their two maces, until the owner's own models arrive.
+"""Duryodhana's mace (Bhima has his own: bhima_gada.py).
 
-python3 tools/characters/mace_standins.py && blender -b --factory-startup -P tools/characters/mace_clips.py -- godot/assets/models/bhima.glb godot/assets/models/duryodhana.glb
-Bodies are the owner's Ashwatthama and Karna without the quiver, with heavier muscles and new cloth colours.
-Maces: origin at the right-hand grip, +Y towards the head, metres. Replace mace_<hero>.glb with the same layout.
+python3 tools/characters/mace_standins.py
+Origin at the right-hand grip, +Y towards the head, metres. Replace mace_<hero>.glb with the same layout.
 """
 import copy, io, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -11,38 +10,9 @@ from PIL import Image
 from glbio import Writer, acc, joints, load
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")); MODELS = f"{ROOT}/godot/assets/models"; TEX = f"{ROOT}/godot/assets/textures/heroes"
-QUIVER = ("leather", "wood", "feather", "gold_plain", "gold_border")
-BODIES = {"bhima": ("ashwatthama", (250, 26), (1.0, .58, .10), 1.55, 1.14), "duryodhana": ("karna", (250, 22), (.46, .16, .62), 1.15, 1.08)}  # base, hue window, new colour, gain, muscle
 
 
 def smooth(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
-
-
-def body(hero):
-    base, (hue, width), col, gain, bulk = BODIES[hero]; j, B = load(f"{MODELS}/{base}.glb"); J = joints(j, B); names = [j["nodes"][n]["name"] for n in j["skins"][0]["joints"]]; W = Writer(); prims = []; mats = []
-    limbs = {"upperarm": ("forearm", bulk), "forearm": ("hand", bulk), "clavicle": ("upperarm", 1 + (bulk - 1) * .6), "thigh": ("shin", 1 + (bulk - 1) * .5), "shin": ("foot", 1 + (bulk - 1) * .4)}
-    for p in j["meshes"][0]["primitives"]:
-        m = j["materials"][p["material"]]
-        if m["name"].split(".")[0] in QUIVER: continue
-        a = p["attributes"]; P = acc(j, B, a["POSITION"]).astype(float); w = acc(j, B, a["WEIGHTS_0"]).astype(float); ji = acc(j, B, a["JOINTS_0"]).astype(int); D = np.zeros_like(P)
-        for k, n in enumerate(names):
-            part, _, s = n.partition("."); part = "forearm" if part == "forearm_twist" else part
-            wt = (w * (ji == k)).sum(1)
-            if part in limbs and wt.any():
-                nxt, g = limbs[part]; A, E = J[f"{part}.{s}"][:3, 3], J[f"{nxt}.{s}"][:3, 3]; d = (E - A) / np.linalg.norm(E - A); t = (P - A) @ d; r = P - A - t[:, None] * d; u = t / np.linalg.norm(E - A); belly = .35 + .65 * np.sin(np.pi * np.clip(u, .0, 1)) if part != "clavicle" else 1.0
-                if part == "forearm": belly = 1 - .85 * smooth(.45, 1.0, u)
-                D += r * ((g - 1) * belly * wt)[..., None] if np.ndim(belly) else r * ((g - 1) * wt)[:, None]
-            elif part in ("spine2", "spine3") and wt.any(): c = J[n][:3, 3]; r = (P - c) * [1, 0, .8]; D += r * ((bulk - 1) * .55 * wt)[:, None]
-        at = {"POSITION": W.add((P + D).astype(np.float32), "VEC3", 34962, True)}
-        for k, v in a.items():
-            if k != "POSITION": at[k] = W.add(acc(j, B, v), j["accessors"][v]["type"], 34962)
-        mats.append(m); prims.append({"attributes": at, "indices": W.add(acc(j, B, p["indices"]), "SCALAR", 34963), "material": len(mats) - 1})
-    s = copy.deepcopy(j["skins"][0]); s["inverseBindMatrices"] = W.add(acc(j, B, s["inverseBindMatrices"]), "MAT4"); W.j.update(nodes=copy.deepcopy(j["nodes"]), scene=j["scene"], scenes=j["scenes"], skins=[s], materials=mats, meshes=[{"name": hero, "primitives": prims}])
-    for n in W.j["nodes"]:
-        if n["name"] == base: n["name"] = hero
-    W.save(f"{MODELS}/{hero}.glb")
-    im = Image.open(f"{TEX}/{base}_body.jpg").convert("RGB"); h, sa, v = (np.asarray(c, np.float32) for c in im.convert("HSV").split()); d = np.abs((h - hue + 128) % 256 - 128); k = smooth(width, width * .45, d) * smooth(70, 120, sa)
-    x = np.asarray(im, np.float32); L = x.max(2, keepdims=True) * gain; Image.fromarray(np.clip(x + (L * np.array(col) - x) * k[..., None], 0, 255).astype(np.uint8)).save(f"{TEX}/{hero}_body.jpg", quality=92); print(hero, len(prims), "surfaces, recoloured", round(float(k.mean()), 3))
 
 
 def lathe(prof, n=40, rib=None):
@@ -90,4 +60,4 @@ def mace(hero):
     W.save(f"{MODELS}/mace_{hero}.glb"); print("mace", hero, tris, "tris")
 
 
-for h in BODIES: body(h); mace(h)
+mace("duryodhana")

@@ -11,6 +11,8 @@ HEROES = {  # backdrop dark, backdrop glow, sparks (RGB)
     "bhishmacharya": ((16, 22, 30), (96, 120, 138), (225, 240, 255)),
     "dronacharya": ((22, 16, 10), (124, 86, 48), (255, 190, 90)),
     "kripacharya": ((8, 16, 14), (46, 92, 74), (190, 255, 190)),
+    "bhima": ((22, 14, 7), (136, 82, 26), (255, 200, 90)),
+    "duryodhana": ((16, 8, 22), (84, 44, 112), (220, 170, 255)),
 }
 
 
@@ -84,5 +86,7 @@ def portrait(photo, dark, glow, spark, rng):
     return out[:, :, ::-1]
 
 
+import os
 for i, (hero, look) in enumerate(HEROES.items()):
+    if not os.path.exists(f"{sys.argv[1]}/{hero}.png"): continue
     cv2.imwrite(f"{sys.argv[2]}/portrait_{hero}.png", portrait(f"{sys.argv[1]}/{hero}.png", *look, np.random.default_rng(i + 7)))

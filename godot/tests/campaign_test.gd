@@ -260,7 +260,7 @@ func story() -> void:
 				if not eye.is_finite() or eye.y < 0.2:
 					fault.append("line %d, camera at %s" % [i, eye])
 				for id: String in s._actors:  # nobody's body in the lens
-					if eye.distance_to(s._actors[id]["rig"].position + Vector3(0, 1.3, 0)) < 0.6:
+					if s._actors[id]["rig"].visible and eye.distance_to(s._actors[id]["rig"].position + Vector3(0, 1.3, 0)) < 0.6:
 						fault.append("line %d, camera inside %s" % [i, id])
 				if i + 1 < s.lines.size():
 					s._next()
@@ -280,7 +280,9 @@ func flow() -> void:
 	await wait(20)
 	await touch(Vector2(500, 300))
 	ok(s.at == 1, "and then goes on", s.at)
-	await wait(60 * 12)
+	var since := Time.get_ticks_msec()  # a voice lasts as long as it lasts, however fast the frames go by
+	while s.at < 2 and Time.get_ticks_msec() - since < 20000:
+		await wait(30)
 	ok(s.at > 1, "left alone, it goes on by itself", s.at)
 	await touch(s._layer.get_node("Skip").get_global_rect().get_center())
 	ok(await until(func() -> bool: return on("arena")), "SKIP goes to the battle")

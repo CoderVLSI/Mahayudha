@@ -1,5 +1,7 @@
 # 3D model order for Codex: Mahayudha
 
+**Status 2026-12-29: everybody on this list has arrived (release `Assets`) and is in the game. Nothing here is to be made any more, except a mace for Duryodhana if a finer one is wanted.**
+
 You make the models listed here and push them. Claude checks them, animates them and puts them into the game.
 **You do not edit the game.**
 
