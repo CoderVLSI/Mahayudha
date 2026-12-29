@@ -261,6 +261,8 @@ func _ride(id: String, driver: String) -> void:
 	if c.driver == null:
 		c.take(driver)
 	c.driver.visible = true
+	if _actors.has(driver):
+		_actors[driver]["rig"].visible = false  # he is on the seat now, not beside the wheel
 	c.position = WarField.BLUE * 6.5 - WarField.ALONG * 15.0
 	c.rotation = Vector3(0, atan2(WarField.ALONG.x, WarField.ALONG.z), 0)
 	c.speed = 6.0
@@ -286,7 +288,10 @@ func _step_down() -> void:
 	a["rig"].position = _riding["was"]
 	a["goal"] = _riding["was"]
 	a["face"] = _riding["face"]
+	var driver: String = _riding["driver"]
 	_riding = {}
+	if _actors.has(driver):
+		_actors[driver]["rig"].visible = _here(driver)
 
 
 func _go_to(place: String) -> void:

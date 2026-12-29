@@ -270,6 +270,12 @@ func story() -> void:
 				var eye: Vector3 = s.camera.position
 				if not eye.is_finite() or eye.y < 0.2:
 					fault.append("line %d, camera at %s" % [i, eye])
+				var by: String = s.model_of(s.voice_of(s.lines[i]))
+				if s._actors.has(by) and not "shot:sons" in (s.lines[i][2] if s.lines[i].size() > 2 else "") and s._actors[by]["rig"].visible != s._here(by):
+					fault.append("line %d, %s is there twice or not at all" % [i, by])
+				var driver: String = s._riding.get("driver", "")
+				if s._actors.has(driver) and s._actors[driver]["rig"].visible:
+					fault.append("line %d, two of %s" % [i, driver])
 				for id: String in s._actors:  # nobody's body in the lens
 					if s._actors[id]["rig"].visible and eye.distance_to(s._actors[id]["rig"].position + Vector3(0, 1.3, 0)) < 0.6:
 						fault.append("line %d, camera inside %s" % [i, id])
