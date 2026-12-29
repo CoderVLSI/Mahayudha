@@ -36,6 +36,13 @@ Last updated 2026-12-28. Read this first, then `README.md`.
 - Never tested: an online duel over the internet against the hosted server (only on one machine), a real phone (speed, heat, touch feel).
 - Portraits of the five heroes other than Ashwatthama are made from their game models, free of charge: `tools/characters/portrait_shots.gd` photographs, `portraits.py` paints. Run both again if a model changes. Ashwatthama keeps the owner's painting.
 
+### Android APK
+
+- `scripts/build_android.sh --release` with the release keystore variables pointing at a debug key gives a fast build for testing. Version 1.5.0 (code 5) was built this way; the arm64-only file is 130 MB (`architectures/x86_64=false` for that build only).
+- Cloud container without the Android SDK: `apt-get install apksigner adb zipalign`, then a folder with `platform-tools/adb` and `build-tools/34.0.0/apksigner` as links serves as `ANDROID_HOME` and as `android_sdk_path` in the editor settings.
+- The debug key is not in the repo, and each container makes its own. Android refuses an update signed with another key: uninstall the old game first.
+- To see what a phone will draw: unzip `assets/` from the APK and run it with `--display-driver x11 --rendering-driver opengl3_es` (needs `libegl1 libegl-mesa0 libgles2`). Desktop OpenGL cannot read the APK's ETC2 textures and shows them black or missing.
+
 ## What the owner asked for
 
 1. Raise everything (models, animations, world, effects, feel) towards AAA.
