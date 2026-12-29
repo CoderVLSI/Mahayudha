@@ -795,9 +795,11 @@ func _update_camera(delta: float) -> void:
 	var sway: float = sin(_cam_orbit_time * 0.42) * 0.18
 	var draw_zoom: float = player_archer.get_draw_ratio() if player_archer.has_method("get_draw_ratio") else 0.0
 	var cam_dist: float = lerp(7.8, 6.2, draw_zoom)
+	var shoulder := 1.45 + sway
 	if player_archer.mount:
 		cam_dist += 2.2
-	var desired_pos: Vector3 = player_archer.global_position + rotated_back * cam_dist + right_vec * (1.45 + sway) + Vector3(0, lerp(3.45, 2.75, draw_zoom), 0)
+		shoulder = -1.9 + sway  # over the other shoulder, or the buttons hide the chariot
+	var desired_pos: Vector3 = player_archer.global_position + rotated_back * cam_dist + right_vec * shoulder + Vector3(0, lerp(3.45, 2.75, draw_zoom), 0)
 
 	camera.global_position = camera.global_position.lerp(desired_pos, clamp(8.5 * delta, 0.0, 1.0))
 

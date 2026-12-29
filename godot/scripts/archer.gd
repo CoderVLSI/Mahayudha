@@ -357,6 +357,7 @@ func _build_character_visual() -> void:
 	rmat.emission = rmat.albedo_color
 	rmat.emission_energy_multiplier = 0.35
 	ring.material_override = rmat
+	ring.name = "FootRing"
 	add_child(ring)
 
 	# Subtle hero glow (kept low for mobile gl_compatibility)
@@ -752,6 +753,8 @@ func _clamp_to_arena() -> void:
 ## Puts him on his chariot, facing the way `yaw` says.
 func board(c: WarChariot, charioteer: String, yaw: float) -> void:
 	mount = c
+	if has_node("FootRing"):
+		$FootRing.visible = false  # it would float over the deck
 	c.take(charioteer)
 	c.rotation.y = yaw
 	floor_y = c.deck
