@@ -18,6 +18,15 @@ extends "res://scripts/arena.gd"
 ##   bed:x  pillow  lake  emerge:x  stuck:x  soul:x  camp  fires  fires_end      the great moments, see war_props.gd
 ##   music:name    another tune from assets/audio/music
 ##   discus:x  discus_end:x                  the Sudarshana in the right hand
+##   conch:x                                 blows the Panchajanya, on foot or on the driver's seat
+##   hold:x:model  hold_end:x                a weapon of assets/models in the right hand, the bow put away
+##   last_stand:x                            sword and shield, then a chariot wheel, then on his knees
+##   mount:x                                 on an elephant, at the edge of the field (shots tusker and facing)
+##   tusks  tusks_go  dead_elephant:x        elephants behind the Kauravas; they charge and are felled; one lies behind x
+##   war:stand|charge|fight|over             what the armies do: wait in their ranks, run at each other, fight, or lie where they fell
+##   afoot                                   Arjuna and Krishna get down from the chariot, where they are otherwise found
+##   mood:x:which                            calm, glad, angry, grief, afraid, grave (see hero_face.gd)
+##   trident                                 Shiva's weapon in the sky      throne:x   sits down on the royal throne (shot crowned)
 ## Without one, the camera finds its own shots. A tap goes on, SKIP leaves, and a line waits for its
 ## voice if assets/audio/voices/<WarDays.voice_file()>.mp3 exists.
 
@@ -26,6 +35,7 @@ const RED_SIDE := ["bhishmacharya", "dronacharya", "kripacharya", "karna", "ashw
 const FACE_SHOTS := ["close", "over", "low", "medium"]
 const WIDE_SHOTS := ["field", "two", "blue", "chariot", "sun", "red"]
 const PASSERS_BY := [[3.4, 1.2], [4.0, 2.4], [3.8, 0.0], [4.6, 3.5], [4.5, -1.1]]  # where those who pass through a scene stand
+const BESIDE := [[3.3, 0.0], [4.2, 3.0], [5.6, 5.0], [7.2, 6.4]]  # the same beside Arjuna's chariot
 const SPOTS := [[3.3, 0.0], [4.3, 2.5], [5.2, -2.3], [6.3, -4.0]]  # towards the middle, along the line
 
 var part := "before"
@@ -52,13 +62,20 @@ var _frozen := {}  # where the actors stood when the shot began
 var _shake := 0.0
 var _fill: OmniLight3D  # what a film crew holds up beside the lens
 var _discs := {}
+var _mounts := {}  # id -> WarBeast
+var _tusks: Array[WarBeast] = []
+var _gear: Array[Node3D] = []  # what stands on the field for one moment
 var _place := "field"
 var _palace: Palace
 var _wheel: Node3D
 var _sky_fires: Node3D
 var _bed_yaw := 0.0
 var _cosmos: Vishvarupa
-var _riding := {}  # who is being driven, by whom
+var _team := {}  # the chariot of Arjuna, on which he and Krishna are found: c, at, riding
+var _rain := 4.0
+var _strife := ""  # what the armies do
+var _melee: Node3D
+var _fallen: Node3D
 var _heart: AudioStreamPlayer
 var _named := {}  # names of Krishna explained in this scene
 var _gloss: Label
@@ -111,6 +128,9 @@ func _ready() -> void:
 	_fill.light_specular = 0.25
 	add_child(_fill)
 	_troops = WarField.armies(self, 230)
+	var keep := _paths()
+	_melee = WarField.melee(self, 150, 14.0, 41.0, keep)
+	_fallen = WarField.fallen(self, 45, keep)
 	var opened := Time.get_ticks_msec()
 	await _bring_cast(_cast(b))
 	var rest := (2.6 if part == "before" else 0.2) - (Time.get_ticks_msec() - opened) * 0.001
@@ -119,6 +139,7 @@ func _ready() -> void:
 	if _leaving:
 		return
 	_ready_to_play = true
+	_wage(c.get("war", {}).get(part, "over" if _light == "night" else "fight"))
 	if part == "after" and WarDays.portrait(b["foe"]):
 		_line_state(b)
 	_next()
@@ -159,6 +180,9 @@ func _cast(b: Dictionary) -> Array:
 			var id := model_of(n)
 			if not id.is_empty() and not WarDays.PALACE.has(id) and not out.has(id) and (WarDays.PASSING.has(id) or out.filter(func(o: String) -> bool: return not WarDays.PASSING.has(o)).size() < 5):
 				out.append(id)
+	for pair: Array in [["arjuna", "krishna"], ["krishna", "arjuna"]]:  # no chariot without its driver, and none without its warrior
+		if out.has(pair[0]) and not out.has(pair[1]):
+			out.append(pair[1])
 	if lines.any(func(l: Array) -> bool: return l.size() > 2 and "place:palace" in l[2]):
 		out.append_array(WarDays.PALACE.filter(func(id: String) -> bool: return not model_of(id).is_empty()))
 	return out
@@ -167,6 +191,12 @@ func _cast(b: Dictionary) -> Array:
 func _bring_cast(ids: Array) -> void:
 	for id: String in ids:
 		for path: String in MenuStage.files(id):
+			ResourceLoader.load_threaded_request(path)
+			_models[path] = null
+	var words := " ".join(lines.map(func(l: Array) -> String: return l[2] if l.size() > 2 else ""))
+	for need: Array in [["mount:", "war_elephant"], ["tusks", "war_elephant"], ["elephant:", "war_elephant"], ["last_stand:", "ratha_wheel"], ["throne:", "lotus_throne"], ["conch:", "panchajanya"]]:
+		if words.contains(need[0]):
+			var path := "res://assets/models/%s.glb" % need[1]
 			ResourceLoader.load_threaded_request(path)
 			_models[path] = null
 	while true:
@@ -182,16 +212,20 @@ func _bring_cast(ids: Array) -> void:
 		await get_tree().process_frame
 	var count := {true: 0, false: 0}
 	var passing := {true: 0, false: 0}
+	var ours := ids.has("krishna") or ids.has("arjuna")  # their chariot stands where they do: the others make room
 	for id: String in ids:
 		if WarDays.PALACE.has(id):
 			_seat(id)
 			await get_tree().process_frame
 			continue
 		var red: bool = RED_SIDE.has(id)
-		var spot: Array = SPOTS[mini(count[red], SPOTS.size() - 1)]
+		var two: bool = id in ["krishna", "arjuna"]
+		var spot: Array = (SPOTS if red or two or not ours else BESIDE)[mini(count[red], 3)]
 		if WarDays.PASSING.has(id):
 			spot = PASSERS_BY[passing[red] % PASSERS_BY.size()]
 			passing[red] += 1
+			if ours and not red and not WarDays.DAYS[_war_state.day].has("epilogue"):
+				spot = [spot[0], float(spot[1]) + 3.2]
 		else:
 			count[red] += 1
 		var mace: bool = get_node("/root/GameState").MACE_FIGHTERS.has(id)
@@ -206,7 +240,7 @@ func _bring_cast(ids: Array) -> void:
 		var head := rig.skeleton.find_bone("head")
 		_actors[id] = {"rig": rig, "mace": mace, "red": red, "now": rig.skeleton.get_bone_global_rest(head).origin.y * size + 0.10, "face": Vector3.ZERO, "goal": rig.position, "home": rig.position, "draw": -1.0, "aim": -side}
 		rig.rotation.y = _yaw_to(side)
-		if not mace and count[red] == 1 and not WarDays.PASSING.has(id):
+		if not mace and not two and count[red] == 1 and not WarDays.PASSING.has(id):
 			var c := WarChariot.new()
 			if c.setup(id):
 				add_child(c)
@@ -217,6 +251,8 @@ func _bring_cast(ids: Array) -> void:
 				c.free()
 		await get_tree().process_frame
 	_models.clear()
+	if ours:
+		_bring_chariot()
 	for id: String in _actors:
 		_actors[id]["face"] = _opposite(id)
 
@@ -241,10 +277,124 @@ func _seat(id: String) -> void:
 		rig.add_child(Palace.shade(0.55))
 
 
+## Arjuna's chariot, its horses towards the enemy, past the place where he would stand.
+func _bring_chariot() -> void:
+	var c := WarChariot.new()
+	c.setup("arjuna")
+	add_child(c)
+	c.harness()
+	var ahead := (-WarField.BLUE).rotated(Vector3.UP, 0.70)  # so that the enemy is on the open side, to the right
+	if ahead.dot(WarField.ALONG) > 0.0:  # away from those beside it
+		ahead = (-WarField.BLUE).rotated(Vector3.UP, -0.70)
+	c.rotation.y = atan2(ahead.x, ahead.z)
+	c.position = WarField.BLUE * 6.4 + WarField.ALONG * 1.2
+	_chariots["arjuna"] = c
+	_team = {"c": c, "at": c.transform, "right": -1.0 if ahead.cross(-WarField.BLUE).y < 0.0 else 1.0, "riding": false, "on": false}
+	_get_on(_light != "night" and not WarDays.DAYS[_war_state.day].has("epilogue"))
+
+
+## Arjuna behind, bow in hand; Krishna before him, with the reins. Or both on the ground beside it.
+func _get_on(up: bool) -> void:
+	if _team.is_empty() or _team["on"] == up:
+		return
+	_team["on"] = up
+	var c: WarChariot = _team["c"]
+	c.speed = 0.0
+	c.transform = _team["at"]
+	c.holder = null
+	for id: String in ["arjuna", "krishna"]:
+		if not _actors.has(id):
+			continue
+		var rig: HeroRig = _actors[id]["rig"]
+		if id == "krishna":
+			rig.set_state("sit" if up else "alive")
+			rig.pose.reins = 1.0 if up else 0.0
+			rig.pose.turned = 0.0
+			rig.pose.twist = 0.0
+			c.holder = rig if up else null
+		if not up:
+			rig.position = _actors[id]["home"]
+			_actors[id]["goal"] = rig.position
+	if up:
+		_carry()
+
+
+func _aboard(id: String) -> bool:
+	return _team.get("on", false) and id in ["arjuna", "krishna"] and _place != "cosmos"
+
+
+## They go where the chariot goes.
+func _carry() -> void:
+	var c: WarChariot = _team["c"]
+	for id: String in ["arjuna", "krishna"]:
+		if not _actors.has(id) or not _aboard(id):
+			continue
+		var a: Dictionary = _actors[id]
+		var rig: HeroRig = a["rig"]
+		var spot := c._stand if id == "arjuna" else WarChariot.SEAT + Vector3(0, c.deck - 1.03, 0)
+		rig.position = c.transform * spot
+		a["goal"] = rig.position
+		if id == "krishna":
+			rig.rotation.y = c.rotation.y + PI - rig.pose.turned
+			rig.pose.reins_pull = 0.5 + 0.5 * sin(c._gait * TAU if c.speed > 0.5 else _line_t * 1.1)
+		elif _team["riding"]:
+			a["face"] = rig.position + c.transform.basis.z * 6.0 - WarField.BLUE * 5.0
+
+
+## While he drives he looks at the horses; when he speaks, or is spoken to, he turns round on the seat.
+func _sit_and_talk(delta: float) -> void:
+	var rig: HeroRig = _actors["krishna"]["rig"]
+	var c: WarChariot = _team["c"]
+	var turn := 0.0
+	if not _team["riding"] and "krishna" in [_speaker, _partner, _subject]:
+		var to: Vector3 = _actors["krishna"]["face"] - rig.position
+		var off := wrapf(atan2(-to.x, -to.z) - (c.rotation.y + PI), -PI, PI)  # to his left is more
+		turn = clampf(-off if absf(off) < 2.4 else 2.2, 0.0, 2.2)
+	var k := 1.0 - exp(-4.0 * delta) if _shot_t > 0.05 else 1.0
+	rig.pose.turned = lerpf(rig.pose.turned, minf(turn * 0.4, 0.75), k)
+	rig.pose.twist = lerpf(rig.pose.twist, minf(turn * 0.6, 1.0), k)
+	var busy: bool = not _team["riding"] and (rig.manner != "" or rig.pose.blow > 0.01)
+	rig.pose.reins_right = move_toward(rig.pose.reins_right, 0.0 if busy else 1.0, delta * 2.2)
+
+
+## What the armies are doing.
+func _wage(what: String) -> void:
+	if what == _strife:
+		return
+	_strife = what
+	for t: Node3D in _troops:
+		t.get_node("Men").visible = what in ["stand", "charge"]
+	_show_war()
+	if what == "charge":
+		var tw := create_tween()
+		tw.tween_interval(1.6)
+		tw.tween_method(func(m: float) -> void:
+			for t: Node3D in _troops:
+				(t.get_meta("paint") as ShaderMaterial).set_shader_parameter("advance", m), 0.0, 25.0, 6.0)
+
+
+func _show_war() -> void:
+	var outside := _place == "field"
+	_melee.visible = outside and _strife == "fight"
+	_fallen.visible = outside and _strife in ["fight", "over"]
+
+
+## Where chariots drive, lenses stand and elephants come: nobody fights there.
+func _paths() -> Array:
+	var out := [[WarField.ALONG * -13.0, 3.5], [WarField.BLUE * 13.0 - WarField.ALONG * 4.6, 4.0], [WarField.BLUE * -13.0 - WarField.ALONG * 4.6, 4.0]]
+	for k in 22:
+		out.append([WarField.BLUE * 4.5 + WarField.ALONG * (-16.0 + 3.0 * k), 5.0])
+	for d: float in [24.0, -24.0]:
+		for k in 3:
+			out.append([WarField.BLUE * d + WarField.ALONG * (-9.0 + 2.5 * k), 2.6])
+	if lines.any(func(l: Array) -> bool: return l.size() > 2 and "tusks" in l[2]):
+		for k in 3:
+			out.append([WarField.BLUE * -14.5 + WarField.ALONG * (k - 1.0) * 6.5, 5.0])
+	return out
+
+
 ## Is this person where the scene is now?
 func _here(id: String) -> bool:
-	if _riding.get("driver", "") == id:  # he holds the reins
-		return false
 	if _actors[id].has("left") or WarDays.PASSING.has(id) and not _named_now.has(id):
 		return false
 	if _place == "wheel":
@@ -252,46 +402,28 @@ func _here(id: String) -> bool:
 	return id == "arjuna" if _place == "cosmos" else WarDays.PALACE.has(id) == (_place == "palace")
 
 
-## `id` stands on the chariot while `driver` takes it along the front between the armies.
-func _ride(id: String, driver: String) -> void:
-	var c: WarChariot = _chariots.get(id)
-	if c == null:
+## Krishna takes the chariot along the front between the armies.
+func _ride() -> void:
+	if _team.is_empty():
 		return
-	_riding = {"c": c, "id": id, "driver": driver, "at": c.transform, "was": _actors[id]["rig"].position, "face": _actors[id]["face"]}
-	if c.driver == null:
-		c.take(driver)
-	c.driver.visible = true
-	if _actors.has(driver):
-		_actors[driver]["rig"].visible = false  # he is on the seat now, not beside the wheel
+	_get_on(true)
+	var c: WarChariot = _team["c"]
+	_team["riding"] = true
 	c.position = WarField.BLUE * 6.5 - WarField.ALONG * 15.0
 	c.rotation = Vector3(0, atan2(WarField.ALONG.x, WarField.ALONG.z), 0)
 	c.speed = 6.0
-	_carry_rider()
+	_carry()
 
 
-func _carry_rider() -> void:
-	var c: WarChariot = _riding["c"]
-	var a: Dictionary = _actors[_riding["id"]]
-	a["rig"].position = c.transform * c._stand
-	a["goal"] = a["rig"].position
-	a["face"] = a["rig"].position + c.transform.basis.z * 6.0 - WarField.BLUE * 5.0
-
-
-func _step_down() -> void:
-	if _riding.is_empty():
+func _rein_in() -> void:
+	if not _team.get("riding", false):
 		return
-	var c: WarChariot = _riding["c"]
+	_team["riding"] = false
+	var c: WarChariot = _team["c"]
 	c.speed = 0.0
-	c.transform = _riding["at"]
-	c.driver.visible = false
-	var a: Dictionary = _actors[_riding["id"]]
-	a["rig"].position = _riding["was"]
-	a["goal"] = _riding["was"]
-	a["face"] = _riding["face"]
-	var driver: String = _riding["driver"]
-	_riding = {}
-	if _actors.has(driver):
-		_actors[driver]["rig"].visible = _here(driver)
+	c.transform = _team["at"]
+	_actors["arjuna"]["face"] = _opposite("arjuna")
+	_carry()
 
 
 func _go_to(place: String) -> void:
@@ -300,8 +432,9 @@ func _go_to(place: String) -> void:
 	var inside := place != "field"
 	for id: String in _actors:
 		_actors[id]["rig"].visible = _here(id)
-	for t: Node3D in _troops:
+	for t: Node3D in _troops + _tusks + _gear:
 		t.visible = not inside
+	_show_war()
 	if _palace:
 		_palace.visible = place == "palace"
 	if _cosmos:
@@ -527,7 +660,22 @@ func _next() -> void:
 		_named_now.append_array(w.replace("@", ":").split(":").slice(1))
 	for id: String in _actors:
 		_actors[id]["rig"].visible = _here(id) and (WarDays.PASSING.has(id) or not (l.size() > 2 and "shot:sons" in l[2]))
+	for id: String in _actors:
+		var rig: HeroRig = _actors[id]["rig"]
+		var talks: bool = id == model_of(voice_of(l))
+		rig.voice = _voice if talks and _voice.playing else null
+		rig.babbling = false
+		rig.mood = _temper(id, words) if talks else {"krishna": "calm", "dhritarashtra": "grief"}.get(id, "")
 	_direct(l)
+
+
+## With what face someone says this. The directions may say otherwise (mood:who:which).
+func _temper(id: String, words: String) -> String:
+	if id == "krishna":
+		return "grave" if words.contains("!") else "calm"
+	if id == "dhritarashtra" or _actors[id]["rig"]._state == "stun":
+		return "grief"
+	return "angry" if words.contains("!") else "grave"
 
 
 ## Arjuna calls Krishna by many names; what each of them means stands above the picture the first time.
@@ -615,7 +763,18 @@ func _go(scene: String) -> void:
 # --- Direction ------------------------------------------------------------------
 
 func _direct(l: Array) -> void:
-	_step_down()
+	_rein_in()
+	if _strife == "charge":
+		_wage("fight")
+	var words: String = l[2] if l.size() > 2 else ""
+	if "light:night" in words:
+		_wage("over")
+		_get_on(false)
+	elif "light:" in words and _light == "night" and not WarDays.DAYS[_war_state.day].has("epilogue"):
+		_wage("fight")
+		_get_on(true)
+	if "afoot" in words or "go:krishna" in words or "go:arjuna" in words and _place == "field":
+		_get_on(false)
 	var who := model_of(voice_of(l))
 	for w: String in (l[2] if l.size() > 2 else "").split(" ", false):
 		if w.begins_with("place:"):
@@ -669,7 +828,7 @@ func _direct(l: Array) -> void:
 		_actors[about]["face"] = _actors[about]["rig"].position + Vector3(-0.25, 0, 1) * 6.0
 	for w: String in (l[2] if l.size() > 2 else "").split(" ", false):
 		if w.begins_with("ride:"):
-			_ride(w.get_slice(":", 1), w.get_slice(":", 2))
+			_ride()
 	_cut(shot, about)
 	for d: String in doing:
 		_do(d.split(":"))
@@ -692,11 +851,25 @@ func _cut(shot: String, about: String) -> void:
 	_frozen.clear()
 	for id: String in _actors:
 		var a: Dictionary = _actors[id]
+		if id == "arjuna" and about == id and _aboard(id) and _place == "field" and not _team["riding"] and a["draw"] < 0.0 and _speaks_only(id):
+			# He speaks over the rail, half towards us: from the side nobody would see his lips.
+			a["face"] = a["rig"].position + _team["c"].transform.basis.z.rotated(Vector3.UP, float(_team["right"]) * 0.85) * 6.0
 		var to: Vector3 = a["face"] - a["rig"].position
 		to.y = 0.0
 		_frozen[id] = {"p": a["goal"], "f": to.normalized() if to.length() > 0.1 else a["aim"]}
+		if _aboard(id) and _place == "field":  # filmed from the open side, past the horses
+			var c: WarChariot = _team["c"]
+			_frozen[id]["f"] = c.transform.basis.z.rotated(Vector3.UP, float(_team["right"]) * (1.12 if id == "arjuna" else 1.10))
 		if a["rig"]._state != "sit" and _here(id):
 			a["rig"].rotation.y = lerp_angle(a["rig"].rotation.y, atan2(-to.x, -to.z), 0.75)  # the cut hides the turn
+
+
+## No arrow, no astra in this line: then he may turn from his foe.
+func _speaks_only(id: String) -> bool:
+	var line: Array = lines[at] if at >= 0 and at < lines.size() else []
+	if line.size() < 3:
+		return true
+	return not ["draw:", "cast:", "loose:", "raise:", "shoot:"].any(func(w: String) -> bool: return w + id in line[2])
 
 
 func _do(d: PackedStringArray) -> void:
@@ -711,9 +884,12 @@ func _do(d: PackedStringArray) -> void:
 				get_meta("pillow").visible = true
 		"cheer":
 			WarField.cheer(_troops, 4.0)
+		"war":
+			_wage(d[1])
 		"conch":
-			_audio.play_sfx("conch_start")
-			_shake = 0.25
+			if d.size() == 1:
+				_audio.play_sfx("conch_start")
+				_shake = 0.25
 		"thunder":
 			_flash()
 		"quake":
@@ -735,6 +911,39 @@ func _do(d: PackedStringArray) -> void:
 			_sky_fires = WarProps.two_fires(self, WarField.BLUE * 7.0 + WarField.ALONG * 9.0 + Vector3(0, 9.0, 0), WarField.BLUE * -7.0 + WarField.ALONG * 9.0 + Vector3(0, 9.0, 0))
 			_audio.play_sfx("astra_brahmastra", 0.7, -2.0)
 			_shake = 1.0
+		"tusks":
+			for k in 3:
+				var beast := WarBeast.new().setup()
+				add_child(beast)
+				beast.position = WarField.BLUE * (-13.0 - absf(k - 1.0) * 2.0) + WarField.ALONG * (k - 1.0) * 6.5
+				beast.rotation.y = atan2(-WarField.BLUE.x, -WarField.BLUE.z)
+				_tusks.append(beast)
+		"tusks_go":
+			_audio.play_sfx("astra_parvatastra", 0.6, -6.0)
+			for k in _tusks.size():
+				var beast := _tusks[k]
+				beast.speed = [2.0, 2.4, 1.8][k % 3]
+				var tw := beast.create_tween()
+				tw.tween_interval([5.6, 4.6, 6.6][k % 3])
+				if k == 2:  # turns, and tramples its own side
+					tw.tween_property(beast, "rotation:y", beast.rotation.y + PI * 0.9, 1.6)
+					tw.parallel().tween_property(beast, "speed", 4.5, 1.6)
+				else:
+					tw.tween_callback(func() -> void:
+						beast.fall()
+						_shake = maxf(_shake, 0.5))
+		"trident":
+			var t := WarGear.lit("trishula", Color(1.0, 0.45, 0.8), 0.6)
+			add_child(t)
+			_gear.append(t)
+			var spot := WarField.BLUE * -4.0 + WarField.ALONG * 8.0
+			t.position = spot + Vector3(0, 15.0, 0)
+			t.scale = Vector3.ONE * 4.0
+			AstraFX._disc(t, AstraFX.MANDALA, Vector3(0, 0.75, -0.1), 0.95, Color(1.0, 0.8, 0.95), Color(0.75, 0.20, 0.75), true, {"fade": 1.4})
+			AstraFX._disc(t, AstraFX.GLOW, Vector3(0, 0.75, -0.15), 1.5, Color(1.0, 0.75, 0.95), Color(0.65, 0.20, 0.85), true, {"fade": 1.0})
+			t.create_tween().tween_property(t, "position:y", 9.0, 6.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+			t.create_tween().tween_property(t, "rotation:y", TAU * 0.6, 12.0).as_relative()
+			_audio.play_sfx("astra_pashupatastra", 0.7, -8.0)
 		"fires_end":
 			if _sky_fires:
 				for n: Node3D in _sky_fires.get_children():
@@ -783,6 +992,8 @@ func _do(d: PackedStringArray) -> void:
 			rig.set_state("victory")
 		"talk", "bless", "raise", "fold":
 			a["manner"] = d[0]
+		"mood":
+			rig.mood = d[2]
 		"tremble":
 			create_tween().tween_property(rig.pose, "tremble", float(d[2]), 1.2)
 		"leave":
@@ -822,6 +1033,65 @@ func _do(d: PackedStringArray) -> void:
 				a["face"] = _actors[_other(d[1])]["rig"].position
 				_frozen[d[1]] = {"p": rig.position, "f": (a["face"] - rig.position).normalized()}
 				rig.rotation.y = atan2(-_frozen[d[1]]["f"].x, -_frozen[d[1]]["f"].z)
+		"conch":
+			var who := rig
+			var shell := WarGear.conch(who)
+			shell.visible = false
+			var tw := who.create_tween()
+			tw.tween_property(who.pose, "blow", 1.0, 0.7).set_trans(Tween.TRANS_SINE)
+			tw.parallel().tween_callback(shell.show).set_delay(0.35)
+			tw.tween_interval(4.6)
+			tw.tween_property(who.pose, "blow", 0.0, 0.7).set_trans(Tween.TRANS_SINE)
+			tw.parallel().tween_callback(shell.queue_free).set_delay(0.2)
+		"hold":
+			_take(d[1], [d[2]])
+		"hold_end":
+			_take(d[1], [])
+		"last_stand":
+			rig.set_state("alive")
+			_take(d[1], ["khanda", "dhal"])
+			a["manner"] = "raise"
+			var tw := rig.create_tween()
+			tw.tween_callback(func() -> void:
+				_take(d[1], ["ratha_wheel"])
+				_audio.play_sfx("mace_swing")).set_delay(6.6)
+			tw.tween_callback(func() -> void:
+				a["goal"] = rig.position + (_frozen[d[1]]["f"] as Vector3) * 0.9).set_delay(1.2)
+			tw.tween_callback(func() -> void:
+				_take(d[1], [])
+				_shake = 0.8
+				_audio.play_sfx("astra_parvatastra", 0.9, -8.0)
+				rig.set_state("stun")).set_delay(3.0)
+		"mount":
+			var beast := WarBeast.new().setup()
+			add_child(beast)
+			var out: Vector3 = -a["aim"]
+			beast.position = out * 7.2 + WarField.ALONG * 2.0
+			beast.rotation.y = atan2(out.x, out.z)
+			_mounts[d[1]] = beast
+			rig.position = beast.position + WarBeast.HOWDAH
+			a["goal"] = rig.position
+			_frozen[d[1]]["p"] = rig.position
+		"dead_elephant":
+			var beast := WarBeast.new().setup()
+			add_child(beast)
+			beast.position = rig.position - (_frozen[d[1]]["f"] as Vector3) * 5.0 + (_frozen[d[1]]["f"] as Vector3).cross(Vector3.UP) * 1.0
+			beast.rotation.y = rig.rotation.y + PI * 0.5
+			beast.fall(0.0)
+			_gear.append(beast)
+		"throne":
+			var seat := WarGear.prop("lotus_throne")
+			add_child(seat)
+			seat.scale = Vector3.ONE * 1.1
+			seat.position = WarField.BLUE * 7.0
+			seat.rotation.y = atan2(WarField.BLUE.x, WarField.BLUE.z)
+			_gear.append(seat)
+			rig.position = seat.position - WarField.BLUE * 0.12 + Vector3(0, 0.20, 0)
+			rig.rotation.y = seat.rotation.y
+			rig.laid_down = true
+			rig.set_state("sit")
+			a["goal"] = rig.position
+			_frozen[d[1]] = {"p": rig.position, "f": -WarField.BLUE}
 		"soul":
 			WarProps.soul(self, rig.bone_position("spine2"), sun_light.global_basis.z)
 			_audio.play_sfx("astra_suryastra", 0.5, -8.0)
@@ -840,6 +1110,17 @@ func _do(d: PackedStringArray) -> void:
 			if a["mace"]:
 				rig.act(d[2], 0.9)
 				_audio.play_sfx("mace_swing")
+
+
+## Lays the bow aside and takes the first thing into the right hand, the second into the left. Nothing: both hands empty.
+func _take(id: String, models: Array) -> void:
+	var rig: HeroRig = _actors[id]["rig"]
+	for n: Node in _actors[id].get("held", []):
+		n.queue_free()
+	_actors[id]["held"] = []
+	for i in models.size():
+		_actors[id]["held"].append(WarGear.hold(rig, models[i], "R" if i == 0 else "L"))
+	rig.laid_down = true
 
 
 ## Once he lies still, the arrows are set under him, as long as he is.
@@ -888,9 +1169,22 @@ func _process(delta: float) -> void:
 	for id: String in _actors:
 		if _here(id):
 			_drive(id, delta)
-	if not _riding.is_empty():
-		_riding["c"].position += _riding["c"].transform.basis.z * _riding["c"].speed * delta
-		_carry_rider()
+	for id: String in _mounts:
+		_mounts[id].visible = _actors[id]["rig"].visible
+	if _team.get("on", false) and _place == "field":
+		var c: WarChariot = _team["c"]
+		c.position += c.transform.basis.z * c.speed * delta
+		_carry()
+		if _actors.has("krishna"):
+			_sit_and_talk(delta)
+	if _place == "field" and _strife == "fight":
+		_din -= delta
+		if _din < 0.0:
+			_din = WarField.din(_audio)
+		_rain -= delta
+		if _rain < 0.0:
+			_rain = randf_range(7.0, 11.0)
+			WarField.volley(self, WarField.BLUE * (1.0 if randf() < 0.5 else -1.0), 70)
 	_shoot(delta)
 	_update_sky_mood(delta)
 	if _leaving:
@@ -911,16 +1205,19 @@ func _drive(id: String, delta: float) -> void:
 	if gap.length() > 0.06:
 		vel = gap.normalized() * minf(2.4, gap.length() * 3.0 + 0.3)
 		rig.position += vel * delta
+	if _place == "field":
+		_fight_on(id, delta)
 	var drawing: bool = a["draw"] >= 0.0
 	if drawing:
 		a["draw"] += delta
 	var to: Vector3 = a["face"] - rig.position
 	var aim: Vector3 = ((to.normalized() if to.length() > 0.2 else a["aim"]) + Vector3(0, 0.03, 0)).normalized()
-	if rig._state in ["alive", "victory"]:
+	if rig._state in ["alive", "victory"] or rig._state == "stun" and _aboard(id):
 		rig.rotation.y = lerp_angle(rig.rotation.y, atan2(-aim.x, -aim.z), 1.0 - exp(-5.0 * delta))
 	# Whoever speaks moves their head with the words.
 	var speaking: bool = id == _speaker and (_words.visible_ratio < 1.0 if _words.visible else _line_t < _verse_words)
 	var nod := sin(_line_t * 5.3) * 0.035 + sin(_line_t * 8.9) * 0.02 if speaking else 0.0
+	rig.babbling = speaking and rig.voice == null
 	rig.manner = a.get("manner", "") if not a.get("manner", "").is_empty() else ("talk" if id == _speaker and (speaking or rig.manner == "talk" and _line_t < _line_len - 0.6) else "")
 	var look := aim + Vector3(0, nod, 0)
 	var local := rig.global_basis.inverse() * vel
@@ -937,6 +1234,49 @@ func _drive(id: String, delta: float) -> void:
 		rig.update_state(delta, local, true, drawing, clampf((float(a["draw"]) - 0.2) / 0.9, 0.0, 1.0), aim, look)
 
 
+## Whoever is not spoken of fights: arrows into the enemy's ranks, the mace swung at those who come near.
+func _fight_on(id: String, delta: float) -> void:
+	var a: Dictionary = _actors[id]
+	var rig: HeroRig = a["rig"]
+	var idle: bool = _strife == "fight" and rig._state == "alive" and not _named_now.has(id) and not id in [_speaker, _subject, _partner] and rig.manner == "" and not rig.laid_down
+	if not idle:
+		if a.has("busy"):
+			a.erase("busy")
+			a["draw"] = -1.0
+		return
+	if not a.has("busy"):
+		a["busy"] = randf_range(0.0, 0.8)
+	var side: Vector3 = a["aim"]
+	a["face"] = rig.position + side.rotated(Vector3.UP, 0.5 * sin(_line_t * 0.4 + rig.position.x)) * 20.0
+	a["busy"] -= delta
+	if a["busy"] > 0.0:
+		return
+	if a["mace"]:
+		(rig as MaceRig).act(["light1", "light2", "light3", "heavy"].pick_random(), 0.95)
+		a["busy"] = randf_range(1.0, 1.7)
+	elif float(a["draw"]) < 0.0:
+		a["draw"] = 0.0
+		a["busy"] = 1.25
+	else:
+		if rig.pose.nocked:
+			rig.release()
+			_let_fly(rig, id)
+		a["draw"] = -1.0
+		rig.reload(1.1)
+		a["busy"] = randf_range(1.2, 1.9)
+
+
+func _let_fly(rig: HeroRig, id: String) -> void:
+	var arrow := HeroRig.arrow_model(id)
+	add_child(arrow)
+	var from := rig.palm("L")
+	var way := (-rig.global_basis.z + Vector3(0, 0.12, 0)).normalized()
+	arrow.look_at_from_position(from, from + way)
+	var tw := arrow.create_tween()
+	tw.tween_property(arrow, "position", from + way * 42.0, 0.9)
+	tw.tween_callback(arrow.queue_free)
+
+
 ## The camera: place, point and lens for the present shot, always slowly on the move.
 func _frame() -> Array:
 	var t := _shot_t
@@ -951,7 +1291,15 @@ func _frame() -> Array:
 	var o: Vector3 = _frozen[other]["p"] if _frozen.has(other) else s + f * 6.0
 	var line := (s - o).normalized()
 	var cross := line.cross(up) * _side
-	match _shot:
+	var shot := _shot
+	if _aboard(_subject) and _place == "field":
+		# Past wheel and rail, and never through the other one: from behind Arjuna's side, from before Krishna's.
+		var ahead: Vector3 = _team["c"].transform.basis.z
+		if r.dot(ahead) * (-1.0 if _subject == "arjuna" else 1.0) < 0.0:
+			r = -r
+		if shot in ["low", "sun", "dark"] or shot == "over" and _aboard(other):
+			shot = "medium" if shot == "low" else "close"
+	match shot:
 		"face":
 			return [s + f * (1.25 - 0.012 * t) + r * 0.32 + up * (h + 0.02), s + r * -0.06 + up * (h - 0.07), 32.0]
 		"close":
@@ -965,6 +1313,15 @@ func _frame() -> Array:
 			return [s + f * (3.5 - 0.06 * t) + r * 1.5 + up * 1.5, s + r * -0.3 + up * (h - 0.55), 36.0]
 		"back":
 			return [s - f * 2.7 + r * (0.95 - 0.04 * t) + up * (h + 0.15), s + f * 14.0 + up * 1.7, 42.0]
+		"tusker":  # up at the rider, from before the elephant
+			var foot := s * Vector3(1, 0, 1)
+			return [foot + f * (9.0 - 0.15 * t) + r * 3.6 + up * 1.0, foot + f * 1.0 + up * 2.9, 48.0]
+		"facing":  # over someone small, at an elephant
+			var foot := s * Vector3(1, 0, 1)
+			var way := ((o - foot) * Vector3(1, 0, 1)).normalized()
+			return [o + way * (3.0 - 0.05 * t) + way.cross(up) * 1.5 + up * 1.25, foot + up * 2.5, 45.0]
+		"crowned":
+			return [s + f * (4.6 - 0.10 * t) + r * 1.2 + up * 0.95, s + up * 0.95, 42.0]
 		"walk":
 			var now: Vector3 = _actors[_subject]["rig"].position
 			return [now + f * 3.3 + r * 0.9 + up * 0.8, now + up * (h - 0.45), 42.0]
@@ -978,8 +1335,8 @@ func _frame() -> Array:
 			var glow := Vector3(sun_light.basis.z.x, 0, sun_light.basis.z.z).normalized()
 			return [s - glow * (3.3 + 0.05 * t) + glow.cross(up) * 0.75 + up * 0.75, s + glow.cross(up) * 0.35 + up * (h - 0.02), 44.0]
 		"ride":  # beside the horses as they run
-			if not _riding.is_empty():
-				var c: Vector3 = _riding["c"].position
+			if _team.get("riding", false):
+				var c: Vector3 = _team["c"].position
 				var go: Vector3 = WarField.ALONG
 				return [c + go * (6.6 - 0.35 * t) - WarField.BLUE * 4.6 + up * 1.3, c + go * 0.9 + up * 1.75, 44.0]
 		"chariot":

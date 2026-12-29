@@ -273,15 +273,45 @@ func story() -> void:
 				var by: String = s.model_of(s.voice_of(s.lines[i]))
 				if s._actors.has(by) and not "shot:sons" in (s.lines[i][2] if s.lines[i].size() > 2 else "") and s._actors[by]["rig"].visible != s._here(by):
 					fault.append("line %d, %s is there twice or not at all" % [i, by])
-				var driver: String = s._riding.get("driver", "")
-				if s._actors.has(driver) and s._actors[driver]["rig"].visible:
-					fault.append("line %d, two of %s" % [i, driver])
+				if s._team and s._team["on"] and s._place == "field":  # aboard: the driver sits, and has the reins
+					var car: WarChariot = s._team["c"]
+					var k: HeroRig = s._actors["krishna"]["rig"]
+					if car.holder != k or k._state != "sit" or k.pose.reins < 0.9 or k.position.distance_to(car.transform * WarChariot.SEAT) > 0.4:
+						fault.append("line %d, Krishna does not hold the reins" % i)
+				if s._place == "field" and s._strife == "fight" and not s._melee.visible:
+					fault.append("line %d, nobody fights" % i)
+				if s._actors.has(by) and s._actors[by]["rig"].visible:
+					var talker: HeroRig = s._actors[by]["rig"]
+					if talker.face == null or talker.voice == null and not talker.babbling and not s._words.visible_ratio >= 1.0:
+						fault.append("line %d, the lips of %s are still" % [i, by])
 				for id: String in s._actors:  # nobody's body in the lens
 					if s._actors[id]["rig"].visible and eye.distance_to(s._actors[id]["rig"].position + Vector3(0, 1.3, 0)) < 0.6:
 						fault.append("line %d, camera inside %s" % [i, id])
 				if i + 1 < s.lines.size():
 					s._next()
 			ok(fault.is_empty(), "day %d, %s: %d lines play" % [d + 1, p, s.lines.size()], fault)
+
+
+## Every recorded voice has its lips, and as many as it is long.
+func lips() -> void:
+	var bad := []
+	for f in DirAccess.get_files_at("res://assets/audio/voices"):
+		if f.ends_with(".mp3.import"):
+			var id := f.trim_suffix(".mp3.import")
+			var long: float = (load("res://assets/audio/voices/%s.mp3" % id) as AudioStream).get_length()
+			var most := 0.0
+			for k in int(long * 25.0):
+				most = maxf(most, Lips.at(id, k / 25.0).x)
+			if not Lips._table.has(id) or absf(Lips._table[id].length() / 50.0 - long) > 0.4 or most < 0.6:
+				bad.append(id)
+	ok(bad.is_empty(), "every voice moves the lips", bad)
+	for hero: String in HeroMaterials.HEROES + HeroMaterials.PAINTED:
+		var rig := (load("res://assets/models/%s.glb" % hero) as PackedScene).instantiate()
+		var sk: Skeleton3D = rig.find_children("*", "Skeleton3D", true, false)[0]
+		if not HeroFace.new().setup(sk):
+			bad.append(hero)
+		rig.free()
+	ok(bad.is_empty(), "everyone has a face that moves", bad)
 
 
 ## Win the second day by hand: war, story, battle, story, war.

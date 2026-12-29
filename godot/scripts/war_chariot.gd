@@ -22,6 +22,8 @@ var deck := 1.03  # height of the floor the warrior stands on
 var speed := 0.0
 var stuck := false  # the earth has taken the wheel
 var driver: HeroRig = null
+var holder: HeroRig = null  # in whose hands the reins are; nobody: they hang over the rail
+var _straps: ImmediateMesh = null
 var _stand := Vector3(0, 1.03, -0.31)  # where the warrior stands
 var _wheels: Array = []
 var _gait := 0.0
@@ -63,7 +65,51 @@ func setup(hero: String) -> bool:
 		_stand = global_transform.affine_inverse() * spot.global_transform.origin if is_inside_tree() else spot.position
 		deck = _stand.y
 	_t = randf() * 10.0
+	_straps = ImmediateMesh.new()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _straps
+	mi.custom_aabb = AABB(Vector3(-1.2, 1.0, 0.5), Vector3(2.4, 1.6, 3.8))
+	mi.material_override = _leather()
+	add_child(mi)
 	return true
+
+
+static func _leather() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.36, 0.17, 0.08)
+	m.roughness = 0.55
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+## The four reins, from each side of each horse's bit to the hands that hold them.
+func _draw_reins() -> void:
+	_straps.clear_surfaces()
+	_straps.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	var inv := global_transform.affine_inverse()
+	for k in _horses.size():
+		var sk: Skeleton3D = _horses[k]["sk"]
+		var head: int = _horses[k]["Head"]
+		var moved := inv * sk.global_transform * sk.get_bone_global_pose(head) * sk.get_bone_global_rest(head).affine_inverse() * sk.global_transform.affine_inverse() * global_transform if head >= 0 else Transform3D()
+		var out := 1.0 if k == 0 else -1.0
+		for x: float in [0.47, 0.66]:
+			var bit := moved * Vector3(out * x, 1.79, 4.03)
+			var end := Vector3(out * 0.34, 1.67, 0.86)
+			if holder and is_instance_valid(holder) and holder.pose.reins > 0.05:
+				var hand := "R" if out < 0.0 and holder.pose.reins_right > 0.5 else "L"
+				end = end.lerp(inv * holder.palm(hand) + Vector3(0, 0, 0.012 * (x - 0.56) * 10.0), smoothstep(0.0, 1.0, holder.pose.reins))
+			var sag := 0.20 - 0.08 * sin(_gait * TAU) * clampf(speed / 6.0, 0.0, 1.0)
+			var was := end
+			for i in range(1, 13):
+				var t := i / 12.0
+				var p := end.lerp(bit, t) - Vector3(0, sag * 4.0 * t * (1.0 - t), 0)
+				for side: Vector3 in [Vector3(0.0, 0.011, 0.0), Vector3(0.007, 0.0, 0.0)]:
+					var n := side.cross(p - was).normalized()
+					for q: Vector3 in [was - side, was + side, p + side, was - side, p + side, p - side]:
+						_straps.surface_set_normal(n)
+						_straps.surface_add_vertex(q)
+				was = p
+	_straps.surface_end()
 
 
 ## Puts a charioteer on the seat, with the reins in his hands.
@@ -78,6 +124,14 @@ func take(charioteer: String) -> void:
 		driver.rotation.y = PI
 		driver.set_state("sit")
 		driver.pose.reins = 1.0
+		holder = driver
+	harness()
+
+
+## Makes the team ready to run: dust, hoofbeats.
+func harness() -> void:
+	if _dust:
+		return
 	_dust = CPUParticles3D.new()
 	_dust.amount = 26
 	_dust.lifetime = 1.3
@@ -100,22 +154,7 @@ func take(charioteer: String) -> void:
 	fade.set_color(0, Color(0.72, 0.58, 0.42, 0.34))
 	fade.set_color(1, Color(0.72, 0.58, 0.42, 0.0))
 	_dust.color_ramp = fade
-	var puff := QuadMesh.new()
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.vertex_color_use_as_albedo = true
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	var soft := GradientTexture2D.new()
-	soft.fill = GradientTexture2D.FILL_RADIAL
-	soft.fill_from = Vector2(0.5, 0.5)
-	soft.fill_to = Vector2(0.5, 0.0)
-	soft.gradient = Gradient.new()
-	soft.gradient.set_color(0, Color.WHITE)
-	soft.gradient.set_color(1, Color(1, 1, 1, 0))
-	mat.albedo_texture = soft
-	puff.material = mat
-	_dust.mesh = puff
+	_dust.mesh = puff()
 	_dust.emitting = false
 	add_child(_dust)
 	var beat := "res://assets/audio/sfx/hooves_loop.wav"
@@ -129,6 +168,25 @@ func take(charioteer: String) -> void:
 		_hooves.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
 		_hooves.position = Vector3(0, 0.4, 2.5)
 		add_child(_hooves)
+
+
+static func puff() -> QuadMesh:
+	var quad := QuadMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	var soft := GradientTexture2D.new()
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(0.5, 0.0)
+	soft.gradient = Gradient.new()
+	soft.gradient.set_color(0, Color.WHITE)
+	soft.gradient.set_color(1, Color(1, 1, 1, 0))
+	mat.albedo_texture = soft
+	quad.material = mat
+	return quad
 
 
 const SEAT := Vector3(0, 1.10, 0.66)
@@ -245,6 +303,8 @@ func _process(delta: float) -> void:
 	_t += delta
 	if _dust:
 		_roll(delta)
+	if _straps and is_visible_in_tree():
+		_draw_reins()
 	if _banner:
 		_banner.set_blend_shape_value(_flutter, 0.5 + 0.34 * sin(_t * 2.3) + 0.16 * sin(_t * 5.1))
 	for h in _horses:

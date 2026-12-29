@@ -55,8 +55,22 @@ static func men(model: String) -> Dictionary:
 	return out
 
 
-## `spots` full of men of one kind: one draw call.
-static func block(mesh: Mesh, spots: Array, paint: Material, rng: RandomNumberGenerator) -> MultiMeshInstance3D:
+## What a soldier can do: row and length in the table of tools/world/make_soldiers.py, which prints this.
+enum {STAND, CHEER, RUN, BOUT_A, BOUT_B, WIN, DIE, LIE, SHOOT}
+const MOVES: Array[Vector2] = [Vector2(0, 84), Vector2(84, 84), Vector2(168, 16), Vector2(184, 180), Vector2(364, 180), Vector2(544, 240), Vector2(784, 240), Vector2(1024, 3), Vector2(1027, 103)]
+
+
+## The paint of one army; its men take their moves from the table.
+static func colours() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/army.gdshader")
+	m.set_shader_parameter("moves", load("res://assets/models/soldier_moves.res"))
+	m.set_shader_parameter("table", PackedVector2Array(MOVES))
+	return m
+
+
+## `spots` full of men of one kind: one draw call. A spot is a transform, or [transform, move, moment, metres to run].
+static func block(mesh: Mesh, spots: Array, paint: Material, rng: RandomNumberGenerator, move := -1) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
@@ -64,12 +78,14 @@ static func block(mesh: Mesh, spots: Array, paint: Material, rng: RandomNumberGe
 	mm.mesh = mesh
 	mm.instance_count = spots.size()
 	for i in spots.size():
-		mm.set_instance_transform(i, spots[i])
-		mm.set_instance_custom_data(i, Color(rng.randf(), rng.randf(), 0, 0))
+		var s: Array = spots[i] if spots[i] is Array else [spots[i], move, rng.randf(), 0.0]
+		mm.set_instance_transform(i, s[0])
+		mm.set_instance_custom_data(i, Color(s[2], rng.randf(), s[1], s[3]))
 		mm.set_instance_color(i, Color.WHITE)
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.material_override = paint
+	mi.extra_cull_margin = 8.0
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return mi
 
@@ -102,12 +118,15 @@ static func army(model: String, side: Vector3, count: int, seed_value: int) -> N
 			spots[kind].append(Transform3D(b, p))
 			i += 1
 		row += 1
-	var paint := ShaderMaterial.new()
-	paint.shader = load("res://shaders/army.gdshader")
-	root.set_meta("paint", paint)
+	var paint := colours()
 	var meshes := men(model)
+	WarGear.ranks(root, side, 39.0 + row * 2.1 + 2.6, clampi(count / 40, 3, 5), meshes, paint, rng)
+	root.set_meta("paint", paint)
+	var ranks := Node3D.new()
+	ranks.name = "Men"
+	root.add_child(ranks)
 	for kind: String in spots:
-		root.add_child(block(meshes[kind], spots[kind], paint, rng))
+		ranks.add_child(block(meshes[kind], spots[kind], paint, rng, STAND))
 	return root
 
 
@@ -126,6 +145,136 @@ static func armies(field: Node3D, count: int) -> Array:
 			flag.scale = Vector3.ONE * 1.15
 			Battlefield.dress(flag)
 	return out
+
+
+## The battle itself, all round the middle: men of both sides sword to sword, others running in, archers shooting
+## over them, and those who have fallen. `inner` and `outer` are its edges, `keep` are [place, radius] to leave free.
+static func melee(field: Node3D, bouts: int, inner: float, outer: float, keep: Array = [], detail := 24.0) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Melee"
+	field.add_child(root)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var meshes := [men("soldier_pandava"), men("soldier_kaurava")]
+	var paint := colours()
+	root.set_meta("paint", paint)
+	var spots := {}
+	var put := func(army: int, kind: String, p: Vector3, yaw: float, move: int, when: float, run := 0.0) -> void:
+		if kind != "archer" and p.length() < detail:
+			kind += "_near"
+		var part := int(floor((atan2(p.x, p.z) + PI) / TAU * 5.999))  # what is behind the camera is not drawn
+		var key := [army, kind, part]
+		if not spots.has(key):
+			spots[key] = []
+		spots[key].append([Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * rng.randf_range(0.95, 1.05)), p), move, when, run])
+	var taken: Array[Vector3] = []
+	var tries := 0
+	while taken.size() < bouts and tries < bouts * 30:
+		tries += 1
+		var a := rng.randf() * TAU
+		var p := Vector3(sin(a), 0, cos(a)) * sqrt(lerpf(inner * inner, outer * outer, rng.randf()))
+		var free := true
+		for k: Array in keep:
+			free = free and p.distance_to(k[0]) > float(k[1])
+		for q in taken:
+			free = free and p.distance_to(q) > 2.9
+		if not free:
+			continue
+		taken.append(p)
+		# Each comes from his own side.
+		var from := BLUE.rotated(Vector3.UP, rng.randf_range(-0.9, 0.9))
+		var yaw := atan2(from.x, from.z)
+		var when := rng.randf()
+		var kinds := ["swordsman" if rng.randf() < 0.6 else "guard", "swordsman" if rng.randf() < 0.6 else "guard"]
+		var fate := rng.randf()
+		if fate < 0.66:
+			var turned := rng.randf() < 0.5
+			put.call(0, kinds[0], p + from * 0.80, yaw, BOUT_A if turned else BOUT_B, when)
+			put.call(1, kinds[1], p - from * 0.80, yaw + PI, BOUT_B if turned else BOUT_A, when)
+		else:
+			var lost := int(fate < 0.83)
+			put.call(lost, kinds[0], p + from * (0.85 if lost == 0 else -0.85), yaw + PI * lost, DIE, when)
+			put.call(1 - lost, kinds[1], p - from * (0.85 if lost == 0 else -0.85), yaw + PI * (1 - lost), WIN, when)
+		if rng.randf() < 0.30:
+			put.call(rng.randi() % 2, "guard", p + from.rotated(Vector3.UP, 1.5) * 1.6, rng.randf() * TAU, LIE, 0.0)
+	for army in 2:
+		var side := BLUE * (1.0 - 2.0 * army)
+		for k in bouts / 6:  # still coming
+			var p := side.rotated(Vector3.UP, rng.randf_range(-0.8, 0.8)) * (outer + 3.0)
+			put.call(army, "swordsman" if k % 2 else "guard", p, atan2(p.x, p.z) + rng.randf_range(-0.2, 0.2), RUN, rng.randf(), (outer - inner) * rng.randf_range(0.6, 0.95))
+		for k in bouts / 2:
+			var p := side.rotated(Vector3.UP, (float(k) / (bouts / 2) - 0.5) * 1.5) * (outer + 3.5 + 1.7 * (k % 2) + rng.randf())
+			put.call(army, "archer", p, atan2(p.x, p.z), SHOOT, rng.randf())
+	for key: Array in spots:
+		root.add_child(block(meshes[key[0]][key[1]], spots[key], paint, rng))
+	for k in 5:  # what thousands of feet stir up
+		var a := TAU * (k + 0.5) / 5.0
+		root.add_child(_dust(Vector3(sin(a), 0, cos(a)) * (inner * 0.35 + outer * 0.65)))
+	return root
+
+
+## One sound of the battle round about; returns after how many seconds the next one comes.
+static func din(audio: Node) -> float:
+	if audio:
+		var s: Array = [["hit_shield", 0.75, -20.0], ["hit_shield", 1.1, -23.0], ["mace_swing", 1.3, -22.0], ["arrow_whoosh", 0.9, -20.0], ["hit_impact", 0.8, -24.0]].pick_random()
+		audio.play_sfx(s[0], s[1] * randf_range(0.9, 1.1), s[2] - randf() * 5.0)
+	return randf_range(0.18, 0.75)
+
+
+## Men make room for these two, wherever they are.
+static func give_way(paint: ShaderMaterial, who: Array) -> void:
+	var c := PackedVector4Array()
+	for n: Node3D in who:
+		if is_instance_valid(n):
+			var wagon: WarChariot = n.get("mount")
+			var p: Vector3 = wagon.centre() if wagon else n.global_position
+			c.append(Vector4(p.x, p.z, 4.6 if wagon else 2.6, 0.0))
+	c.resize(2)
+	paint.set_shader_parameter("clear", c)
+
+
+## Those who will not get up again, and nobody else.
+static func fallen(field: Node3D, count: int, keep: Array = []) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Fallen"
+	field.add_child(root)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for model: String in ["soldier_pandava", "soldier_kaurava"]:
+		var meshes := men(model)
+		var paint := colours()
+		var spots := {"guard": [], "swordsman": [], "archer": []}
+		for i in count:
+			var a := rng.randf() * TAU
+			var p := Vector3(sin(a), 0, cos(a)) * sqrt(rng.randf_range(13.0 * 13.0, 40.0 * 40.0))
+			if keep.all(func(k: Array) -> bool: return p.distance_to(k[0]) > float(k[1])):
+				spots[spots.keys()[rng.randi() % 3]].append([Transform3D(Basis(Vector3.UP, rng.randf() * TAU), p), LIE, 0.0, 0.0])
+		for kind: String in spots:
+			root.add_child(block(meshes[kind], spots[kind], paint, rng))
+	return root
+
+
+static func _dust(at: Vector3) -> CPUParticles3D:
+	var d := CPUParticles3D.new()
+	d.position = at + Vector3(0, 0.5, 0)
+	d.amount = 12
+	d.lifetime = 6.0
+	d.preprocess = 6.0
+	d.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	d.emission_box_extents = Vector3(10, 0.4, 10)
+	d.direction = Vector3(0.6, 0.5, 0.2)
+	d.gravity = Vector3.ZERO
+	d.initial_velocity_min = 0.2
+	d.initial_velocity_max = 0.8
+	d.scale_amount_min = 3.0
+	d.scale_amount_max = 6.0
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.70, 0.56, 0.41, 0.0))
+	fade.add_point(0.35, Color(0.70, 0.56, 0.41, 0.17))
+	fade.set_color(fade.get_point_count() - 1, Color(0.70, 0.56, 0.41, 0.0))
+	d.color_ramp = fade
+	d.mesh = WarChariot.puff()
+	return d
 
 
 static func cheer(troops: Array, secs := 3.0) -> void:
@@ -171,36 +320,12 @@ static func volley(field: Node3D, from_side: Vector3, count := 220, fire := fals
 static func discus() -> Node3D:
 	var n := Node3D.new()
 	n.position = Vector3(0, 0.24, 0)  # just above the raised finger
-	var gold := StandardMaterial3D.new()
-	gold.albedo_color = Color(1.0, 0.74, 0.28)
-	gold.metallic = 0.9
-	gold.roughness = 0.22
-	gold.emission_enabled = true
-	gold.emission = Color(1.0, 0.56, 0.16)
-	gold.emission_energy_multiplier = 1.1
 	var wheel := Node3D.new()
 	n.add_child(wheel)
-	for r: float in [0.20, 0.055]:
-		var t := TorusMesh.new()
-		t.inner_radius = r - 0.022
-		t.outer_radius = r + 0.012
-		t.rings = 40
-		t.ring_segments = 8
-		t.material = gold
-		var mi := MeshInstance3D.new()
-		mi.mesh = t
-		mi.scale.y = 0.45
-		wheel.add_child(mi)
-	for i in 24:
-		var p := PrismMesh.new()  # twelve spokes, twelve teeth
-		p.size = Vector3(0.020, 0.15, 0.008) if i < 12 else Vector3(0.05, 0.055, 0.006)
-		p.material = gold
-		var mi := MeshInstance3D.new()
-		mi.mesh = p
-		var a := TAU * i / 12.0
-		mi.position = Vector3(cos(a), 0, sin(a)) * (0.125 if i < 12 else 0.232)
-		mi.basis = Basis(Vector3(-sin(a), 0, cos(a)), Vector3(cos(a), 0, sin(a)), Vector3(0, -1, 0))
-		wheel.add_child(mi)
+	var blade := WarGear.lit("sudarshana", Color(1.0, 0.56, 0.16), 0.55)
+	blade.rotation.x = PI * 0.5
+	blade.scale = Vector3.ONE * 0.95
+	wheel.add_child(blade)
 	wheel.create_tween().set_loops().tween_property(wheel, "rotation:y", TAU, 0.7).from(0.0)
 	AstraFX._disc(n, AstraFX.GLOW, Vector3.ZERO, 0.62, Color(1.0, 0.85, 0.5), Color(1.0, 0.42, 0.1), true, {"fade": 0.8})
 	var l := OmniLight3D.new()

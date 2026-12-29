@@ -35,6 +35,11 @@ var _busy := 0.0  # rolling
 var manner := ""  # one of MANNERS
 var _manners := {}  # name -> how far it is blended in
 var laid_down := false  # the bow is out of sight
+var _palms := {}
+var face: HeroFace = null
+var mood := ""  # one of HeroFace.MOODS
+var voice: AudioStreamPlayer = null  # what he is saying now
+var babbling := false  # he speaks, but there is no recording
 var lends_manners := false  # set before setup() where people speak
 
 
@@ -70,6 +75,7 @@ func setup(hero: String) -> bool:
 	pose = HeroPoseModifier.new()
 	skeleton.add_child(pose)
 	pose.setup(skeleton)
+	find_face()
 	if not armed:
 		return true  # comes without a weapon
 	hero = LENDS.get(hero, hero)
@@ -287,7 +293,7 @@ func update_state(delta: float, local_velocity: Vector3, grounded: bool, drawing
 	_air = move_toward(_air, 0.0 if grounded else 1.0, delta * 7.0)
 	tree.set("parameters/air/blend_amount", _air)
 	for k: String in _manners:
-		var able := _state == "alive" or _state == "stun"
+		var able := _state == "alive" or _state == "stun" or pose.reins > 0.5 and k != "fold"
 		_manners[k] = move_toward(_manners[k], 1.0 if manner == k and able and not drawing else 0.0, delta * 1.9)
 		tree.set("parameters/%s/blend_amount" % k, smoothstep(0.0, 1.0, _manners[k]))
 	if bow and _manners.has("fold"):
@@ -312,7 +318,44 @@ func update_state(delta: float, local_velocity: Vector3, grounded: bool, drawing
 		(materials[k] as StandardMaterial3D).emission_energy_multiplier = _flash * 0.6
 
 
+## Where something lies that this hand holds.
+func palm(side: String) -> Vector3:
+	if not _palms.has(side):  # only an attachment sees what the pose modifier has done
+		var at := BoneAttachment3D.new()
+		at.bone_name = "hand." + side
+		skeleton.add_child(at)
+		var wrist := skeleton.get_bone_global_rest(skeleton.find_bone("hand." + side))
+		_palms[side] = [at, wrist.affine_inverse() * wrist.origin.lerp(skeleton.get_bone_global_rest(skeleton.find_bone("finger3_1." + side)).origin, 0.92)]
+	return (_palms[side][0] as Node3D).global_transform * (_palms[side][1] as Vector3)
+
+
 ## World position of the astra-charging hand / the bow grip, for effects.
 func bone_position(bone: String) -> Vector3:
 	var i := skeleton.find_bone(bone) if skeleton else -1
 	return global_position + Vector3.UP * 1.4 if i < 0 else skeleton.global_transform * skeleton.get_bone_global_pose(i).origin
+
+
+func find_face() -> void:
+	face = HeroFace.new()
+	if not face.setup(skeleton):
+		face = null
+
+
+## The face: lips to the voice, the rest to the mood.
+func _process(delta: float) -> void:
+	if face == null or not is_visible_in_tree():
+		return
+	var lips := Vector2.ZERO
+	if is_instance_valid(voice) and voice.playing and voice.stream:
+		lips = Lips.at(voice.stream.resource_path.get_file().get_basename(), voice.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency())
+	elif babbling:
+		lips = Lips.babble(Time.get_ticks_msec() / 1000.0)
+	face.open = lips.x
+	face.wide = lips.y
+	if _state == "death":
+		face.mood = "grief"
+	elif not mood.is_empty():
+		face.mood = mood
+	else:
+		face.mood = "afraid" if pose.tremble > 0.3 else ("angry" if _aim > 0.5 or pose.gesture_weight > 0.5 else ("grief" if _state == "stun" else ""))
+	face.update(delta, _state == "death")

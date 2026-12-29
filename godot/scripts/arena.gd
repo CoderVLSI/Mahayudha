@@ -287,8 +287,21 @@ func _setup_battlefield_props() -> void:
 		["war_tent_blue", Vector3(-44.0, 0.0, 16.0), 65.0, 1.2],
 		["war_tent_red", Vector3(38.0, 0.0, -32.0), -145.0, 1.3],
 		["war_tent_red", Vector3(44.0, 0.0, -16.0), -115.0, 1.2],
-		["battle_chariot", Vector3(-28.0, 0.0, -14.0), 25.0, 1.15],
-		["battle_chariot", Vector3(29.0, 0.0, 15.0), -150.0, 1.15],
+		["royal_chariot", Vector3(-28.0, 0.0, -14.0), 205.0, 1.0],
+		["royal_chariot", Vector3(29.0, 0.0, 15.0), 30.0, 1.0],
+		# What lies about in the two camps
+		["armoury_stand", Vector3(-34.5, 0.0, 25.5), -128.0, 1.0],
+		["war_quiver", Vector3(-33.6, 0.27, 26.9), -100.0, 1.0],
+		["coal_brazier", Vector3(-33.0, 0.0, 29.5), 0.0, 1.35],
+		["coal_brazier", Vector3(-39.5, 0.0, 21.5), 70.0, 1.35],
+		["archery_target", Vector3(-37.5, 0.0, 9.5), -75.0, 1.1],
+		["nagara", Vector3(-30.0, 0.0, 31.5), 20.0, 1.3],
+		["armoury_stand", Vector3(34.5, 0.0, -25.5), 52.0, 1.0],
+		["war_quiver", Vector3(33.6, 0.27, -26.9), 80.0, 1.0],
+		["coal_brazier", Vector3(33.0, 0.0, -29.5), 0.0, 1.35],
+		["coal_brazier", Vector3(39.5, 0.0, -21.5), 70.0, 1.35],
+		["archery_target", Vector3(37.5, 0.0, -9.5), 105.0, 1.1],
+		["nagara", Vector3(30.0, 0.0, -31.5), 200.0, 1.3],
 		["banyan_tree", Vector3(-46.0, 0.0, -28.0), 12.0, 1.4],
 		["banyan_tree", Vector3(48.0, 0.0, 26.0), -40.0, 1.35],
 		["banner_blue", Vector3(-26.0, 0.0, 24.0), 20.0, 1.2],
@@ -321,6 +334,14 @@ func _setup_battlefield_props() -> void:
 		prop_node.scale = Vector3(scl, scl, scl)
 		props_root.add_child(prop_node)
 		Battlefield.dress(prop_node)
+		if model_name == "coal_brazier":
+			AstraFX._flame(prop_node, Vector3(0, 0.98, 0), Vector2(0.75, 0.95), AstraFX.EMBER, AstraFX.FIRE, {"speed": 1.5, "density": 0.55})
+
+	for h in [["war_horse_white", Vector3(-35.5, 0.0, 35.0), -140.0], ["war_horse_bay", Vector3(35.5, 0.0, -35.0), 40.0]]:
+		var horse := WarBeast.new().setup(h[0])
+		horse.position = h[1]
+		horse.rotation_degrees.y = h[2]
+		props_root.add_child(horse)
 
 	# Dark billowing smoke plumes over distant burning chariots
 	if vfx_spawner and vfx_spawner.has_method("spawn_smoke_plume"):
@@ -334,6 +355,8 @@ func _setup_battlefield_props() -> void:
 
 func _instantiate_prop(model_name: String) -> Node3D:
 	var path := "res://assets/models/%s.glb" % model_name
+	if WarGear.PROPS.has(model_name):
+		return WarGear.prop(model_name)
 	if ResourceLoader.exists(path):
 		var packed := load(path) as PackedScene
 		if packed:
@@ -517,7 +540,15 @@ func _spawn_archers() -> void:
 ## A battle of the eighteen days: its light, its armies, and how the foe fights.
 func _apply_war() -> void:
 	WarField.light(self, _war["light"])
-	WarField.armies(self, 110)
+	for army: Node3D in WarField.armies(self, 110):
+		army.get_node("Men").free()
+	# They fight all round the two, and between them; near the maces a ring is left free.
+	var mace := opponent_archer is MaceFighter
+	var keep := [[player_archer.global_position, 5.0], [opponent_archer.global_position, 5.0]]
+	if _war.get("peace", false):  # the war is over, and only its dead are left
+		WarField.fallen(self, 34, keep)
+	else:
+		_fill_field(keep, mace)
 	opponent_archer.max_hp *= float(_war["hp"])
 	opponent_archer.hp = opponent_archer.max_hp
 	opponent_archer.ai_skill = get_node("/root/Campaign").foe_skill()
@@ -531,6 +562,16 @@ func _apply_war() -> void:
 	opponent_archer.yields = not _war.get("falls", false)
 	player_archer.yields = _war["hero"] != "abhimanyu"
 	_cues = (_war["cues"] as Array).duplicate()
+
+
+var _brawls: Array = []
+var _din := 0.0
+
+
+func _fill_field(keep: Array, mace: bool) -> void:
+	_brawls = [WarField.melee(self, 62, 17.0 if mace else 31.5, 43.0, keep, 0.0)]
+	if not mace:
+		_brawls.append(WarField.melee(self, 24, 9.0, 30.0, keep, 0.0))
 
 
 ## What is said and done when the foe weakens.
@@ -696,6 +737,12 @@ func _process(delta: float) -> void:
 	_update_crosshair_aim(delta)
 	_update_astra_aim()
 	_update_sky_mood(delta)
+	if not _brawls.is_empty():
+		_din -= delta
+		if _din < 0.0:
+			_din = WarField.din(get_node_or_null("/root/AudioManager"))
+	for m: Node3D in _brawls:
+		WarField.give_way(m.get_meta("paint"), [player_archer, opponent_archer])
 
 	if match_active and not match_ended and not get_tree().paused:
 		time_remaining = max(0.0, time_remaining - delta)

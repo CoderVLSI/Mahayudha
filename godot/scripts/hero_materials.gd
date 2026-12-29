@@ -117,6 +117,9 @@ static func _shared() -> Dictionary:
 	var feather := _plain(Color(0.86, 0.82, 0.74), 0.0, 0.85)
 	feather.cull_mode = BaseMaterial3D.CULL_DISABLED
 	out["feather"] = feather
+	out["w_mouth"] = _painted()  # behind the lips (tools/characters/make_faces.py)
+	out["w_mouth"].vertex_color_is_srgb = true
+	out["w_mouth"].cull_mode = BaseMaterial3D.CULL_DISABLED
 	return out
 
 

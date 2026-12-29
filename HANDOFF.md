@@ -42,6 +42,15 @@ The owner asked for the whole war, all 18 days, with cutscenes and the complete 
 - Voices: the ElevenLabs key is a network secret of the environment (host api.elevenlabs.io). `python3 tools/audio/story_voices.py` lists the lines still silent and their price; `--only "2.3|part of a line" --spend N` makes them. All story lines are voiced. `TONE` there makes Arjuna afraid before the Vishvarupa. The owner allowed 10,000 credits on the second account; the counter showed 9,414 spent at the end of 2026-12-29 (it started at 14,735), so make nothing more without asking. The counter lags by many minutes. One minute of music costs 800 or more, speech about 0.23 a character.
 - The opening of day 1 plays in the palace of Hastinapura: `scripts/palace.gd` (hall high above the field, directions `place:palace` / `place:field`, shots `hall`, `throne`, `sight`). `tools/world/make_palace.py` builds the hall in Blender and bakes its light, `finish_palace.py` cleans the picture. Dhritarashtra and Sanjaya are the owner's.
 
+### The living battlefield, the reins and the faces (1.12.0)
+
+The owner's three complaints of 2026-12-29: Krishna without the reins, armies standing round "as if there's some bull ring fight going on", and faces that do not move in speech. How it works now:
+
+- **Armies fight.** `WarField.melee()` puts pairs of men into a ring (one draw call each side), `WarField.fallen()` the dead, `give_way()` makes men run aside from the chariots and the two fighters, `din()` is the sound. The moves (stand, cheer, run, two bouts, win, die, lie, shoot) are baked by `tools/world/make_soldiers.py` and `moves_to_res.gd` into `soldier_moves.res`; `shaders/army.gdshader` plays them on the GPU. In a cutscene `war:stand|charge|fight|over` says what the armies do; the default is fight by day, over by night, and `"war"` in a day of `war_days.gd` changes it. `"peace": true` on a battle means that the war is over and nobody fights beside it (day 18's duel by the lake, the night after).
+- **Krishna drives.** In the story Arjuna's chariot is on the field whenever Arjuna or Krishna is (`_team` in `cutscene.gd`): Krishna sits on the driver's seat, Arjuna stands behind him; `afoot` takes them down. The straps are drawn each frame from the horses' bits to his palms (`war_chariot.gd` `holder`, `_draw_reins`). The stiff reins in the chariot models were taken out by `tools/world/free_reins.py`; run it again on any new chariot.
+- **Faces.** `tools/characters/make_faces.py` gave all 41 people jaw, lips, brows, lids and the inside of a mouth. It needs the models as they were at commit a971111 and refuses one that already has a jaw. `hero_face.gd` moves them (blinking, moods), `lips.gd` reads the lips for a voice from `assets/audio/lips.json`. **After making new voices run `tools/audio/lips.py`**, or that line has still lips; `campaign_test.gd` (`only=lips`) checks it. `mood:who:glad` in a direction sets a mood by hand.
+- **Packs 11 to 13** (`Mahayudha-11-13.zip`, the owner's) are fitted by `tools/world/fit_props.py`: elephant, horses, conch, discus, spear, trident, wheel, throne, camp gear. `war_gear.gd` puts them into hands and onto the field, `war_beast.gd` moves the animals. The directions that use them are at the top of `cutscene.gd`.
+
 ### Tests (all pass)
 
 | Command (`godot4 --headless --path godot --fixed-fps 60 --script ...`) | Result |
@@ -50,7 +59,7 @@ The owner asked for the whole war, all 18 days, with cutscenes and the complete 
 | `res://tests/playtest.gd -- level=1 matches=8` (0 easy, 1 normal, 2 hard) | bot wins 7/8, 7/8, 2/8; about 25 to 30 s a duel |
 | `res://tests/mace_playtest.gd` | 38 checks |
 | `res://tests/menu_test.gd` | 34 checks, all menu screens |
-| `res://tests/campaign_test.gd` (parts: `only=words,progress,screens`, `only=story`, `only=flow`) | 87 checks: the Gita's 700 verses, all days, saving, screens, cutscenes, a day from start to end |
+| `res://tests/campaign_test.gd` (parts: `only=words,progress,screens`, `only=lips`, `only=story days=1-5`, `only=flow`) | all pass: the Gita's 700 verses, all days, saving, screens, cutscenes (who holds the reins, whether the armies fight, whether the speaker's lips move), a day from start to end |
 | `res://tests/campaign_test.gd -- bots=3 n=8 level=1` | how hard a day is; see "Balance" |
 | `tools/online_test.sh` | a real online duel on one machine: local server and two copies of the game. Needs `backend/requirements.txt`; name the right Python with `PYTHON=...` |
 | `cd backend && python -m pytest` | 5 tests |
@@ -65,7 +74,7 @@ Balance on Normal, bot with a wandering aim that never picks up new astras: days
 
 ### Android APK
 
-- `scripts/build_android.sh --release` with the release keystore variables pointing at a debug key gives a fast build for testing. Version 1.11.0 (code 11) was built this way (`architectures/x86_64=false` for that build only).
+- `scripts/build_android.sh --release` with the release keystore variables pointing at a debug key gives a fast build for testing. Version 1.12.0 (code 12) was built this way (`architectures/x86_64=false` for that build only).
 - Cloud container without the Android SDK: `apt-get install apksigner adb zipalign`, then a folder with `platform-tools/adb` and `build-tools/34.0.0/apksigner` as links serves as `ANDROID_HOME` and as `android_sdk_path` in the editor settings.
 - The debug key is not in the repo, and each container makes its own. Android refuses an update signed with another key: uninstall the old game first.
 - To see what a phone will draw: unzip `assets/` from the APK and run it with `--display-driver x11 --rendering-driver opengl3_es` (needs `libegl1 libegl-mesa0 libgles2`). Desktop OpenGL cannot read the APK's ETC2 textures and shows them black or missing.

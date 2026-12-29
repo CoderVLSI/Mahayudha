@@ -41,6 +41,7 @@ func setup(hero: String) -> bool:
 	pose = HeroPoseModifier.new()
 	skeleton.add_child(pose)
 	pose.setup(skeleton)
+	find_face()
 	_attach_mace(hero)
 	return true
 

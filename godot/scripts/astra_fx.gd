@@ -923,9 +923,10 @@ static func dress(id: String, p: Node3D, lit := true) -> Node3D:
 				_spiral_trail(p, 6.0, 0.75, 1.6, k * TAU / 3.0, 0.07, PALE_GOLD, GOLD)
 			_specks(p, PALE_GOLD, 18, 0.10, Vector2(0.2, 1.0), {"once": false, "gravity": Vector3.ZERO, "life": 0.8})
 		"pashupatastra":
-			var t := _put(p, trident(), _spirit(Color(1.0, 0.8, 0.95), c1, 0.8, {"gain": 1.35}))
+			var t := WarGear.lit("trishula", c1)
+			p.add_child(t)
 			t.rotation.x = -PI * 0.5
-			t.scale = Vector3.ONE * 1.25
+			t.scale = Vector3.ONE * 1.4
 			for k in 2:
 				_spiral_trail(p, 6.5, 0.55, 2.2, k * PI, 0.22, Color(1.0, 0.7, 0.95), c1 if k else c2, {"rag": 0.6, "density": 0.4})
 			trail(p, 5.0, 0.25, Color(1.0, 0.85, 1.0), c2)
@@ -968,7 +969,10 @@ static func dress(id: String, p: Node3D, lit := true) -> Node3D:
 		"bhargavastra":
 			trail(p, 5.0, 0.16, EMBER, c1, {"gain": 1.7, "rag": 0.4})
 		"vasavishakti":
-			_put(p, spear(), _spirit(Color.WHITE, GOLD, 0.95, {"gain": 1.5}))
+			var s := WarGear.lit("shakti_spear", GOLD, 0.45)
+			p.add_child(s)
+			s.rotation.x = -PI * 0.5
+			s.scale = Vector3.ONE * 1.25
 			trail(p, 12.0, 0.22, Color.WHITE, c1, {"gain": 1.9, "rag": 0.2})
 			_crackle(p, 7.0, 0.4, c1)
 			_disc(p, FLARE, Vector3(0, 0, -1.2), 1.1, Color.WHITE, c1, true)
@@ -1071,11 +1075,15 @@ static func impact(id: String, parent: Node, pos: Vector3, dir: Vector3) -> void
 			_stones(g, 20, 10.0)
 		"pashupatastra":
 			# The trident stands in the earth and splits it.
-			var t := _put(g, trident(), _spirit(Color(1.0, 0.85, 0.97), c1, 0.75, {"gain": 1.35}), Vector3(0, 6.0, 0))
+			var t := WarGear.lit("trishula", c1, 0.5)
+			g.add_child(t)
+			t.position.y = 6.0
 			t.rotation = Vector3(PI, 0.6, 0)
-			t.scale = Vector3.ONE * 1.9
-			_live_for(t, 1.7, 0.0, 0.03, 0.35)
-			t.create_tween().tween_property(t, "position:y", 1.1, 0.10).set_ease(Tween.EASE_IN)
+			t.scale = Vector3.ONE * 2.2
+			var tw := t.create_tween()
+			tw.tween_property(t, "position:y", 1.3, 0.10).set_ease(Tween.EASE_IN)
+			tw.tween_property(t, "scale", Vector3(0.02, 2.2, 0.02), 0.35).set_delay(1.25)
+			tw.tween_callback(t.queue_free)
 			_live_for(_disc(g, CRACKS, Vector3(0, 0.05, 0), 5.0, Color(1.0, 0.8, 0.97), c1, false, {"density": 0.8, "gain": 1.6}), 2.8, 0.08, 0.04, 0.45, true)
 			for k in 3:
 				var a := k * TAU / 3.0 + 0.5
@@ -1222,6 +1230,11 @@ static func _slash(n: Node3D, size: float, angle: float, hot: Color, body: Color
 
 ## Phones compile a shader the first time it is drawn, which would freeze the first cast of a fight.
 ## Draws one speck with each during the opening frames, and builds the bodies the astras will need.
+static func _small(n: Node3D) -> Node3D:
+	n.scale = Vector3.ONE * 0.002
+	return n
+
+
 static func warm_up(camera: Camera3D, astra_ids: Array) -> void:
 	var n := Node3D.new()
 	n.position = Vector3(0, 0, -2.0)
@@ -1234,10 +1247,10 @@ static func warm_up(camera: Camera3D, astra_ids: Array) -> void:
 		match id:
 			"nagastra": serpent(); _serpent_coil(0.0); _serpent_coil(PI)
 			"garudastra": eagle(); eagle(false)
-			"pashupatastra": trident()
+			"pashupatastra": trident(); n.add_child(_small(WarGear.lit("trishula", GOLD)))
 			"vajrastra": vajra()
 			"bhargavastra": axe()
-			"vasavishakti": spear()
+			"vasavishakti": spear(); n.add_child(_small(WarGear.lit("shakti_spear", GOLD)))
 			"varunastra": water_wave()
 			"sammohanastra", "vayavyastra": _petal()
 			"parvatastra": _rock(n, Vector3.ZERO, 0.001)

@@ -29,6 +29,14 @@ var gesture_legs := 0.0  # 0 while running: the feet belong to the run
 ## A charioteer: both hands forward on the reins.
 var reins := 0.0
 var reins_pull := 0.5
+var reins_right := 1.0  # 0: the left hand holds them all, the right one is free
+var turned := 0.0  # how far he sits turned away from the horses, to his right
+var twist := 0.0  # and how much further his back and head turn
+
+## A conch at the lips, both hands round it.
+const LIPS := Vector3(0, 1.632, -0.168)  # of the shared head, at rest
+const LIPS_OUT := Vector3(0, 0.10, -0.995)
+var blow := 0.0
 
 var _sk: Skeleton3D
 var _b := {}
@@ -91,11 +99,23 @@ func _process_modification() -> void:
 	var to_local := _sk.global_transform.basis.orthonormalized().inverse()
 	if gesture_weight > 0.001:
 		_solve_gesture()
+	if absf(twist) > 0.001:
+		for b: String in SPINE + ["neck", "head"]:
+			_rotate_global(_b[b], Quaternion(Vector3.UP, -twist / 5.0))
 	if reins > 0.001:
+		var ahead := Quaternion(Vector3.UP, turned)  # the horses are where they were, however he turns
 		for s in ["L", "R"]:
-			var x := -0.13 if s == "L" else 0.13
-			_reach("upperarm." + s, "forearm." + s, "hand." + s, Vector3(x, 0.86 + 0.03 * reins_pull, -0.40 + 0.07 * reins_pull), Vector3(x * 6.0, -1, 0.3), reins)
+			var x := lerpf(-0.02, -0.13, reins_right) if s == "L" else 0.13
+			_reach("upperarm." + s, "forearm." + s, "hand." + s, ahead * Vector3(x, 0.86 + 0.03 * reins_pull, -0.38 + 0.07 * reins_pull), Vector3(x * 6.0, -1, 0.3), reins * (reins_right if s == "R" else 1.0))
 	_solve_aim(to_local)
+	if blow > 0.001:
+		var h: int = _b["head"]
+		var face := _sk.get_bone_global_pose(h) * _sk.get_bone_global_rest(h).affine_inverse()
+		for s in ["L", "R"]:
+			if s == "L" and reins > 0.5:  # a driver does not let go of his horses
+				continue
+			var x := -1.0 if s == "L" else 1.0
+			_reach("upperarm." + s, "forearm." + s, "hand." + s, face * (LIPS + LIPS_OUT * 0.10 + Vector3(0.115 * x, -0.085, 0.0)), Vector3(x * 1.2, -1, 0.1), blow)
 	_solve_bow(dt)
 	_solve_cloth(dt)
 	if tremble > 0.001:
