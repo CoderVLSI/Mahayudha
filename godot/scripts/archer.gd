@@ -64,6 +64,8 @@ var quiver: int = 12
 
 # Combat state
 var is_dead: bool = false
+var yields := false  # beaten, he staggers but lives
+var might := 1.0  # how hard his blows land; the early days of the war are kinder
 var is_drawing: bool = false
 var draw_time: float = 0.0
 var is_reloading: bool = false
@@ -1148,7 +1150,8 @@ func apply_hit(raw_damage: float, astra_id: String, astra_data: Dictionary, hit_
 	var eff_def: float = defense
 	if bool(astra_data.get("armor_pierce", false)) or shield_break_timer > 0.0:
 		eff_def = 0.0
-	var final_damage: float = max(5.0, raw_damage * (1.0 - eff_def))
+	var weight: float = attacker.might if attacker is MahayudhaArcher else 1.0
+	var final_damage: float = max(5.0, raw_damage * (1.0 - eff_def) * weight)
 	last_hit_was_headshot = astra_id.is_empty() and hit_pos.y - global_position.y > 1.56
 	if last_hit_was_headshot:
 		final_damage *= 1.5
@@ -1172,11 +1175,11 @@ func apply_hit(raw_damage: float, astra_id: String, astra_data: Dictionary, hit_
 	# Apply status effects
 	var b_dur: float = float(astra_data.get("burn_duration", 0.0))
 	if b_dur > 0.0:
-		burn_dps = float(astra_data.get("burn_dps", 15.0))
+		burn_dps = float(astra_data.get("burn_dps", 15.0)) * weight
 		burn_timer = max(burn_timer, b_dur)
 	var p_dur: float = float(astra_data.get("poison_duration", 0.0))
 	if p_dur > 0.0:
-		poison_dps = float(astra_data.get("poison_dps", 18.0))
+		poison_dps = float(astra_data.get("poison_dps", 18.0)) * weight
 		poison_timer = max(poison_timer, p_dur)
 	var sl_dur: float = float(astra_data.get("slow_duration", 0.0))
 	if sl_dur > 0.0:
@@ -1436,7 +1439,7 @@ func _update_rig(delta: float, grounded: bool) -> void:
 	var local_vel: Vector3 = global_transform.basis.inverse() * flat
 	var foe_down: bool = is_instance_valid(opponent_node) and bool(opponent_node.get("is_dead"))
 	if is_dead:
-		_rig.set_state("death")
+		_rig.set_state("stun" if yields else "death")
 	elif foe_down:
 		_rig.set_state("victory")
 	elif stun_timer > 0.0:

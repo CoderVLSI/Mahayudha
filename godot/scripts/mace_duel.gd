@@ -13,7 +13,7 @@ var _fill: DirectionalLight3D = null
 
 func _spawn_archers() -> void:
 	var gs := get_node("/root/GameState")
-	var me: String = gs.mace_hero
+	var me: String = _war.get("hero", gs.mace_hero)
 	var foe := "duryodhana" if me == "bhima" else "bhima"
 	player_archer = _fighter(me, true)
 	opponent_archer = _fighter(foe, false)

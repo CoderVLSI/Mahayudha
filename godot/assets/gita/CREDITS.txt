@@ -1,0 +1,6 @@
+Bhagavad Gita, all 700 verses.
+Sanskrit text, transliteration and Annie Besant's translation (4th edition, 1922): public domain.
+Plain English and Hindi meanings, summaries and word-by-word glosses: Bhagavad Gita verse data from
+readgita.com (https://readgita.com), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), repacked
+without other changes. Packed by tools/gita/pack_gita.py from github.com/anki38/gita-verses-dataset.
+Devanagari lettering: Tiro Devanagari Sanskrit, SIL Open Font License (assets/fonts/font_sanskrit_license.txt).

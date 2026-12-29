@@ -246,6 +246,9 @@ var _result_overlay: Control
 var _result_ribbon: HudParts.Ribbon
 var _result_portrait: HudParts.Portrait
 var _result_title: Label
+var _result_again: Button
+var _result_leave: Button
+var _war_title := ""
 var _result_gold: Material
 var _result_sub: Label
 var _result_tween: Tween
@@ -577,14 +580,17 @@ func _build_result_overlay() -> void:
 	# No focus here: a thumb still on Space must not choose.
 	var again := EpicUI.button("REMATCH", true, Vector2(230, 56))
 	again.focus_mode = Control.FOCUS_NONE
+	_result_again = again
 	again.pressed.connect(func() -> void:
-		get_node("/root/AudioManager").play_narrator("rematch")
+		if again.text != "CONTINUE":
+			get_node("/root/AudioManager").play_narrator("rematch")
 		rematch_requested.emit())
 	row.add_child(again)
 	var leave := EpicUI.button("RETURN TO MENU", false, Vector2(230, 56))
 	leave.focus_mode = Control.FOCUS_NONE
 	leave.pressed.connect(func() -> void: menu_requested.emit())
 	row.add_child(leave)
+	_result_leave = leave
 
 
 # ---------------------------------------------------------------------------
@@ -676,10 +682,19 @@ func show_astra_callout(caster_name: String, astra_name: String, accent_color: C
 	_callout_tween.tween_callback(_callout.hide)
 
 
+## A battle of the eighteen days: the story goes on, or the fight is tried again.
+func set_war_result(won: bool, title := "") -> void:
+	_result_again.text = "CONTINUE" if won else "TRY AGAIN"
+	_result_leave.text = "LEAVE THE FIELD"
+	_war_title = title
+
+
 func show_match_result(is_victory: bool, winner_name: String, subtitle: String = "") -> void:
 	var draw := winner_name == "Draw"
 	var color := EpicUI.IVORY if draw else (EpicUI.GOLD if is_victory else HudParts.FOE)
 	_result_title.text = "DRAW" if draw else ("VICTORY" if is_victory else "DEFEAT")
+	if is_victory and not _war_title.is_empty():
+		_result_title.text = _war_title
 	_result_title.material = _result_gold if is_victory and not draw else null
 	_result_title.add_theme_color_override("font_color", Color.WHITE if is_victory and not draw else color.lightened(0.12))
 	_result_ribbon.accent = color

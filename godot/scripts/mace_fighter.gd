@@ -44,6 +44,7 @@ var opponent: MaceFighter = null
 var rig: MaceRig = null
 var match_active := false
 var is_dead := false
+var yields := false  # beaten, he staggers but lives
 
 var max_hp := 1000.0
 var hp := 1000.0
@@ -440,8 +441,9 @@ func _lose(from: MaceFighter, amount: float, kind: String, at: Vector3, chip: bo
 		blocking = false
 		vajra_left = 0.0
 		_enter("dead", 1e9)
-		rig.set_state("death")
-		rig.drop_mace()
+		rig.set_state("stun" if yields else "death")
+		if not yields:
+			rig.drop_mace()
 		defeated.emit(self)
 
 

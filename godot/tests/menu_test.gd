@@ -134,7 +134,8 @@ func tap(p: Vector2) -> void:
 func run() -> void:
 	root.size = Vector2i(1280, 720)
 	await process_frame
-	for spec in [["ARCHERY DUEL", "arena"], ["WARRIORS", "char_select"], ["DIVINE ASTRAS", "astra_select"], ["PLAY WITH A FRIEND", "multiplayer_lobby"]]:
+	root.get_node("Campaign").save_path = "user://menu_test.cfg"
+	for spec in [["THE EIGHTEEN DAYS", "war"], ["BHAGAVAD GITA", "gita"], ["ARCHERY DUEL", "arena"], ["WARRIORS", "char_select"], ["DIVINE ASTRAS", "astra_select"], ["PLAY WITH A FRIEND", "multiplayer_lobby"]]:
 		await menu()
 		await click(at(spec[0]))
 		await wait(50)
@@ -152,7 +153,8 @@ func run() -> void:
 	ok(not current_scene._settings_overlay.visible, "Escape closes settings")
 	await menu()
 	await key(KEY_DOWN)
-	ok(current_scene._items[1].has_focus() and current_scene._stage.shot == "mace", "arrow key moves the choice and the camera")
+	await key(KEY_DOWN)
+	ok(current_scene._items[2].has_focus() and current_scene._stage.shot == "mace", "arrow key moves the choice and the camera")
 	await key(KEY_ENTER)
 	ok(current_scene.has_node("MaceSelect"), "Enter confirms")
 	await menu()

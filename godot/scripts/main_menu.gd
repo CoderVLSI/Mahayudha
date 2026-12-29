@@ -66,8 +66,8 @@ func _build_ui() -> void:
 	col.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	col.offset_left = 64
 	col.offset_right = 700
-	col.offset_top = 40
-	col.offset_bottom = -40
+	col.offset_top = 24
+	col.offset_bottom = -24
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_theme_constant_override("separation", 2)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -92,15 +92,24 @@ func _build_ui() -> void:
 	col.add_child(subtitle)
 
 	var gap := Control.new()
-	gap.custom_minimum_size.y = 26
+	gap.custom_minimum_size.y = 12
 	col.add_child(gap)
 
 	var gs := get_node("/root/GameState")
 	var duel := "%s  vs  %s" % [_get_char_name(gs, gs.selected_player_char, "Arjuna"), _get_char_name(gs, gs.selected_opponent_char, "Karna")]
+	var war := get_node("/root/Campaign")
+	var next := mini(war.won, WarDays.READY - 1)
+	_add_item(col, "THE EIGHTEEN DAYS", true, "wide", "%s:  %s" % [WarDays.label(next).capitalize(), WarDays.DAYS[next]["title"]], func() -> void:
+		_play_sfx("ui_click")
+		_go("war"))
 	_add_item(col, "ARCHERY DUEL", true, "archery", duel, _on_play_solo_pressed)
 	_add_item(col, "MACE DUEL", true, "mace", "Bhima  vs  Duryodhana", _on_mace_pressed)
 	_add_item(col, "WARRIORS", false, "warrior", "Choose your archer and your rival", _on_characters_pressed)
 	_add_item(col, "DIVINE ASTRAS", false, "astra", "Pick the five astras you carry into battle", _on_astras_pressed)
+	_add_item(col, "BHAGAVAD GITA", false, "chariot", "All 700 verses, in Sanskrit, English and Hindi", func() -> void:
+		_play_sfx("ui_click")
+		war.back_to = "main_menu"
+		_go("gita"))
 	_add_item(col, "PLAY WITH A FRIEND", false, "chariot", "Share a room code and duel online", _on_multiplayer_pressed)
 	_add_item(col, "SETTINGS", false, "wide", "Sound, voices and server", _on_settings_pressed)
 	if not OS.has_feature("web"):
@@ -122,6 +131,7 @@ func _build_ui() -> void:
 func _add_item(col: Control, text: String, big: bool, shot: String, about: String, action: Callable) -> void:
 	var item := MenuItem.make(text, big)
 	item.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	item.set_meta("about", about)
 	item.focus_entered.connect(func() -> void:
 		_play_sfx("ui_hover")
 		_caption_title.text = text
@@ -179,9 +189,8 @@ func _open() -> void:
 	_items[0].set_block_signals(true)  # chosen quietly: no sound, and the wide shot stays
 	_items[0].grab_focus()
 	_items[0].set_block_signals(false)
-	_caption_title.text = "ARCHERY DUEL"
-	var gs := get_node("/root/GameState")
-	_caption.text = "%s  vs  %s" % [_get_char_name(gs, gs.selected_player_char, "Arjuna"), _get_char_name(gs, gs.selected_opponent_char, "Karna")]
+	_caption_title.text = _items[0].label
+	_caption.text = _items[0].get_meta("about")
 	_curtain.color.a = 1.0 if _stage.fresh else 0.0
 	create_tween().tween_property(_curtain, "color:a", 0.0, 1.1).set_delay(0.1)
 	for i in _items.size():

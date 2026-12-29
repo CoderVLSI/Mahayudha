@@ -13,11 +13,12 @@ var _about: Label
 var _numbers: Label
 var _equip: Button
 var _asked := 0
+@onready var _war := get_node("/root/Campaign")
 @onready var _gs := get_node("/root/GameState")
 
 
 func _ready() -> void:
-	open("astras", "DIVINE ASTRAS")
+	open("astras", "ASTRAS FOR THE WAR" if _war.choosing else "DIVINE ASTRAS")
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 10)
@@ -62,19 +63,36 @@ func _ready() -> void:
 
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 10)
-	right.add_child(button("WARRIORS", func() -> void:
-		sfx("ui_click")
-		go("char_select"), false, Vector2(250, 46)))
-	right.add_child(button("TO BATTLE", start_battle, true, Vector2(250, 62)))
+	if _war.choosing:
+		right.add_child(button("TO THE WAR", back_pressed, true, Vector2(250, 62)))
+	else:
+		right.add_child(button("WARRIORS", func() -> void:
+			sfx("ui_click")
+			go("char_select"), false, Vector2(250, 46)))
+		right.add_child(button("TO BATTLE", start_battle, true, Vector2(250, 62)))
 	place(right, Control.PRESET_BOTTOM_RIGHT, Vector2(-48, -40))
-	_shown = _gs.selected_astras[0]
+	_shown = _mine()[0]
 	_refresh()
 	_tiles[_shown].grab_focus()
 
 
+## The five that are carried: in the war only astras already won.
+func _mine() -> Array:
+	return _war.astras if _war.choosing else _gs.selected_astras
+
+
+func _locked(id: String) -> bool:
+	return _war.choosing and not _war.unlocked().has(id)
+
+
+func back_pressed() -> void:
+	sfx("ui_click")
+	go("war" if _war.choosing else "main_menu")
+
+
 ## First tap shows the astra, a second tap takes it, unless it is already carried.
 func _tap(id: String) -> void:
-	if id == _shown and not _gs.selected_astras.has(id):
+	if id == _shown and not _mine().has(id):
 		_equip_shown()
 		return
 	sfx("ui_click")
@@ -95,14 +113,17 @@ func _show(id: String) -> void:
 func _choose_slot(i: int) -> void:
 	sfx("ui_click")
 	_slot = i
-	_show(_gs.selected_astras[i])
+	_show(_mine()[i])
 
 
 func _equip_shown() -> void:
-	if _gs.selected_astras[_slot] == _shown:
+	if _mine()[_slot] == _shown or _locked(_shown):
 		return
 	sfx("ui_select")
-	_gs.set_equipped_astra(_slot, _shown)  # swaps when it was already carried
+	if _war.choosing:
+		_war.carry(_slot, _shown)
+	else:
+		_gs.set_equipped_astra(_slot, _shown)  # swaps when it was already carried
 	_slot = (_slot + 1) % 5
 	_refresh()
 
@@ -114,13 +135,16 @@ func _refresh() -> void:
 	_element.add_theme_color_override("font_color", d["color_primary"].lightened(0.35))
 	_about.text = d["description"]
 	_numbers.text = "Damage %d     Energy %d     Rest %ds" % [d["damage"] * maxi(int(d.get("sky_count", 0)), int(d["volley_count"])), d["energy_cost"], d["cooldown"]]
-	var mine: Array = _gs.selected_astras
+	var mine := _mine()
 	var here: bool = mine[_slot] == _shown
 	_equip.text = "CARRIED IN PLACE %d" % (_slot + 1) if here else ("SWAP INTO PLACE %d" if mine.has(_shown) else "TAKE INTO PLACE %d") % (_slot + 1)
-	_equip.disabled = here
+	_equip.disabled = here or _locked(_shown)
+	if _locked(_shown):
+		_equip.text = "WIN DAY %d TO GAIN IT" % _war.day_of(_shown)
 	for id: String in _tiles:
 		var at := mine.find(id)
-		_tiles[id].mark(str(at + 1) if at >= 0 else "", EpicUI.GOLD, id == _shown)
+		_tiles[id].mark(str(at + 1) if at >= 0 else ("DAY %d" % _war.day_of(id) if _locked(id) else ""), Color(0.55, 0.45, 0.32) if _locked(id) else EpicUI.GOLD, id == _shown)
+		_tiles[id].modulate = Color(0.42, 0.42, 0.48) if _locked(id) else Color.WHITE
 	for i in 5:
 		_deck[i].picture = load("res://assets/icons/astra_%s.png" % mine[i])
 		_deck[i].tint = _gs.get_astra(mine[i])["color_primary"]

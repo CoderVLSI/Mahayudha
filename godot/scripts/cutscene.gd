@@ -1,0 +1,638 @@
+extends "res://scripts/arena.gd"
+## The story, played on the battlefield by the heroes themselves: Campaign says which day and which
+## part of it ("before", "lead" or "after"), WarDays holds the words and the direction.
+##
+## A line is [speaker, words, direction]. The direction is optional; its parts are divided by spaces:
+##   a shot        any name in _frame(), or shot@someone to put them in the picture
+##   volley, volley_red, fire_red, cheer, conch, thunder, quake, vision, vision_end
+##   light:dusk    the hour changes          draw:x  loose:x  kneel:x  rise:x  fall:x  go:x:metres
+##   cast:x:astra  strike:x:blow             win:x
+## Without one, the camera finds its own shots. A tap goes on, SKIP leaves, and a line waits for its
+## voice if assets/audio/voices/story_<day>_<part>_<line>.mp3 exists.
+
+const RED_SIDE := ["bhishmacharya", "dronacharya", "kripacharya", "karna", "ashwatthama", "duryodhana"]
+const STAND_IN := {"abhimanyu": "arjuna"}
+const FACE_SHOTS := ["close", "over", "low", "medium"]
+const WIDE_SHOTS := ["field", "two", "blue", "chariot", "sun", "red"]
+const SPOTS := [[3.3, 0.0], [4.3, 2.5], [5.2, -2.3]]  # towards the middle, along the line
+
+var part := "before"
+var lines: Array = []
+var at := -1
+
+var _actors := {}  # id -> what they are doing
+var _troops: Array = []
+var _chariots := {}
+var _models := {}  # kept while loading
+var _light := "noon"
+var _speaker := ""
+var _partner := ""
+var _shot := "field"
+var _subject := ""
+var _side := 1.0
+var _shot_t := 0.0
+var _line_t := 0.0
+var _line_len := 3.0
+var _faces := 0
+var _wides := 0
+var _frozen := {}  # where the actors stood when the shot began
+var _shake := 0.0
+var _omen: Node3D = null
+var _ready_to_play := false
+var _leaving := false
+
+var _layer: CanvasLayer
+var _black: ColorRect
+var _card: VBoxContainer
+var _bars: Array[ColorRect] = []
+var _who: Label
+var _words: Label
+var _face: HudParts.Portrait
+var _more: Label
+var _verse: VBoxContainer
+var _voice: AudioStreamPlayer
+@onready var _war_state := get_node("/root/Campaign")
+@onready var _audio := get_node("/root/AudioManager")
+
+
+func _ready() -> void:
+	match_ended = true  # nothing to pause here
+	var c: Dictionary = WarDays.DAYS[_war_state.day]
+	part = "before" if _war_state.told.is_empty() else _war_state.told
+	var fight: int = 0 if part == "before" else (_war_state.fight + 1 if part == "lead" else _war_state.fight)
+	var b: Dictionary = c["battles"][fight]
+	lines = b["lead"] if part == "lead" else c[part]
+	_light = b["light"]
+	get_tree().quit_on_go_back = false
+	_build_ui(c)
+	_audio.play_music("story")
+	await get_tree().process_frame
+	await get_tree().process_frame  # the title stands while the field is built
+	projectile_root = Node3D.new()
+	add_child(projectile_root)
+	_setup_environment()
+	WarField.light(self, _light)
+	_setup_vfx_spawner()
+	_setup_battlefield_ground()
+	_setup_battlefield_props()
+	camera = Camera3D.new()
+	camera.near = 0.08
+	camera.far = 420.0
+	add_child(camera)
+	_troops = WarField.armies(self, 230)
+	var opened := Time.get_ticks_msec()
+	await _bring_cast(_cast(b))
+	var rest := (2.6 if part == "before" else 0.2) - (Time.get_ticks_msec() - opened) * 0.001
+	if rest > 0.0:
+		await get_tree().create_timer(rest).timeout
+	if _leaving:
+		return
+	_ready_to_play = true
+	if part == "after" and WarDays.portrait(b["foe"]):
+		_line_state(b)
+	_next()
+	var tw := create_tween()
+	tw.tween_property(_card, "modulate:a", 0.0, 0.6)
+	tw.parallel().tween_property(_black, "color:a", 0.0, 1.3)
+
+
+func _exit_tree() -> void:
+	super()
+	get_tree().quit_on_go_back = true
+
+
+func _clearing() -> float:
+	return 12.0
+
+
+# --- Who is on the field --------------------------------------------------------
+
+static func model_of(who: String) -> String:
+	for id in [who, STAND_IN.get(who, "")]:
+		if not id.is_empty() and ResourceLoader.exists("res://assets/models/%s.glb" % id):
+			return id
+	return ""
+
+
+## The two who fight, and those who speak: four at most, for the phone's sake.
+func _cast(b: Dictionary) -> Array:
+	var out: Array = [b["hero"], b["foe"]]
+	for l: Array in lines:
+		var id := model_of(l[0]) if l[0] != "@" else ""
+		if not id.is_empty() and not out.has(id) and out.size() < 4:
+			out.append(id)
+	return out
+
+
+func _bring_cast(ids: Array) -> void:
+	for id: String in ids:
+		for path: String in MenuStage.files(id):
+			ResourceLoader.load_threaded_request(path)
+			_models[path] = null
+	while true:
+		var waiting := false
+		for path: String in _models:
+			if _models[path] == null:
+				if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+					waiting = true
+				else:
+					_models[path] = ResourceLoader.load_threaded_get(path)
+		if not waiting:
+			break
+		await get_tree().process_frame
+	var count := {true: 0, false: 0}
+	for id: String in ids:
+		var red: bool = RED_SIDE.has(id)
+		var spot: Array = SPOTS[mini(count[red], 2)]
+		count[red] += 1
+		var mace: bool = get_node("/root/GameState").MACE_FIGHTERS.has(id)
+		var rig: HeroRig = MaceRig.new() if mace else HeroRig.new()
+		add_child(rig)
+		rig.setup(id)
+		var side := WarField.BLUE * (-1.0 if red else 1.0)
+		rig.position = side * float(spot[0]) + WarField.ALONG * float(spot[1])
+		var head := rig.skeleton.find_bone("head")
+		_actors[id] = {"rig": rig, "mace": mace, "red": red, "now": rig.skeleton.get_bone_global_rest(head).origin.y + 0.10, "face": Vector3.ZERO, "goal": rig.position, "draw": -1.0, "aim": -side}
+		rig.rotation.y = _yaw_to(side)
+		if not mace and count[red] == 1:
+			var c := WarChariot.new()
+			if c.setup(id):
+				add_child(c)
+				c.position = side * 11.5 + WarField.ALONG * -4.6
+				c.rotation.y = atan2(-side.x, -side.z) + 0.35
+				_chariots[id] = c
+			else:
+				c.free()
+		await get_tree().process_frame
+	_models.clear()
+	for id: String in _actors:
+		_actors[id]["face"] = _opposite(id)
+
+
+## After a battle the beaten man is on his knees, or on the ground.
+func _line_state(b: Dictionary) -> void:
+	var a: Dictionary = _actors[b["foe"]]
+	a["rig"].set_state("death" if b.get("falls", false) else "stun")
+
+
+func _yaw_to(side: Vector3) -> float:
+	return atan2(side.x, side.z)
+
+
+func _opposite(id: String) -> Vector3:
+	for other: String in _actors:
+		if _actors[other]["red"] != _actors[id]["red"]:
+			return _actors[other]["rig"].position
+	return Vector3.ZERO
+
+
+# --- The words ------------------------------------------------------------------
+
+func _build_ui(c: Dictionary) -> void:
+	_layer = CanvasLayer.new()
+	add_child(_layer)
+	for top in [true, false]:
+		var r := ColorRect.new()
+		r.color = Color(0.012, 0.008, 0.010)
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE if top else Control.PRESET_BOTTOM_WIDE)
+		if top:
+			r.offset_bottom = 58
+		else:
+			r.offset_top = -138
+		_layer.add_child(r)
+		_bars.append(r)
+	_verse = VBoxContainer.new()
+	_verse.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_verse.offset_top = 62
+	_verse.offset_bottom = -142
+	_verse.alignment = BoxContainer.ALIGNMENT_CENTER
+	_verse.add_theme_constant_override("separation", 6)
+	_verse.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var veil := ColorRect.new()
+	veil.name = "Veil"
+	veil.color = Color(0.03, 0.012, 0.02, 0.0)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_layer.add_child(veil)
+	_layer.move_child(veil, 0)
+	_layer.add_child(_verse)
+	var talk := HBoxContainer.new()
+	talk.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	talk.offset_left = 150
+	talk.offset_right = -150
+	talk.offset_top = -132
+	talk.offset_bottom = -8
+	talk.alignment = BoxContainer.ALIGNMENT_CENTER
+	talk.add_theme_constant_override("separation", 22)
+	talk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layer.add_child(talk)
+	_face = HudParts.Portrait.new()
+	_face.custom_minimum_size = Vector2(104, 104)
+	_face.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	talk.add_child(_face)
+	var col := VBoxContainer.new()
+	col.custom_minimum_size.x = 820
+	col.alignment = BoxContainer.ALIGNMENT_CENTER
+	col.add_theme_constant_override("separation", 1)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	talk.add_child(col)
+	_who = EpicUI.text("", 19, EpicUI.GOLD, true)
+	_words = EpicUI.text("", 23, Color(0.98, 0.95, 0.88))
+	_words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_words.custom_minimum_size = Vector2(820, 62)
+	col.add_child(_who)
+	col.add_child(_words)
+	_more = EpicUI.text("›", 34, EpicUI.GOLD, true)
+	_more.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_more.offset_left = -100
+	_more.offset_top = -92
+	_layer.add_child(_more)
+
+	_black = ColorRect.new()
+	_black.color = Color.BLACK
+	_black.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_black.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layer.add_child(_black)
+	_card = VBoxContainer.new()
+	_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_card.alignment = BoxContainer.ALIGNMENT_CENTER
+	_card.add_theme_constant_override("separation", 10)
+	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layer.add_child(_card)
+	if part == "before":
+		for l: Label in [EpicUI.text(WarDays.label(_war_state.day), 24, EpicUI.MUTED, true), EpicUI.gold(c["title"], 62), EpicUI.text(c["book"], 20, EpicUI.MUTED)]:
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_card.add_child(l)
+		_card.modulate.a = 0.0
+		create_tween().tween_property(_card, "modulate:a", 1.0, 0.7)
+	var skip := EpicUI.button("SKIP  ››", false, Vector2(130, 42))
+	skip.name = "Skip"
+	skip.focus_mode = Control.FOCUS_NONE
+	skip.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	skip.offset_left = -170
+	skip.offset_right = -40
+	skip.offset_top = 8
+	skip.offset_bottom = 50
+	skip.pressed.connect(finish)
+	_layer.add_child(skip)
+	_voice = AudioStreamPlayer.new()
+	add_child(_voice)
+
+
+func _next() -> void:
+	at += 1
+	if at >= lines.size():
+		finish()
+		return
+	var l: Array = lines[at]
+	_line_t = 0.0
+	_voice.stop()
+	var is_verse: bool = l[0] == "@"
+	var words: String = "" if is_verse else l[1]
+	var veil := _layer.get_node("Veil") as ColorRect
+	create_tween().tween_property(veil, "color:a", 0.62 if is_verse else 0.0, 0.5)
+	for n in _verse.get_children():
+		n.queue_free()
+	if is_verse:
+		words = _show_verse(l[1])
+	else:
+		_who.text = WarDays.NAMES[l[0]].to_upper()
+		_words.text = words
+		_words.visible_ratio = 0.0
+		var stage_name := model_of(l[0])
+		_face.portrait_tex = WarDays.portrait(l[0]) if not _actors.has(stage_name) else null
+		_face.visible = _face.portrait_tex != null
+	_who.visible = not is_verse
+	_words.visible = not is_verse
+	_line_len = (3.2 if is_verse else 1.7) + words.length() * 0.056
+	var clip := "res://assets/audio/voices/story_%02d_%s_%02d.mp3" % [_war_state.day + 1, part, at + 1]
+	if ResourceLoader.exists(clip):
+		_voice.stream = load(clip)
+		_voice.play()
+		_line_len = maxf(1.5, _voice.stream.get_length() + 0.6)
+	_direct(l)
+
+
+func _show_verse(ref: String) -> String:
+	var v: Dictionary = _war_state.verse_at(ref)
+	var p := ref.split(".")
+	_war_state.mark_read(int(p[0]), int(p[1]))
+	var rows: Array = []
+	for s: String in v["sa"]:
+		rows.append(EpicUI.text(s, 32, Color(1.0, 0.90, 0.66)))
+	rows.append(EpicUI.gap(8))
+	var meaning: String = WarDays.SPOKEN.get(ref, v["en"])
+	var en := EpicUI.text(meaning, 23)
+	en.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	en.custom_minimum_size.x = 860
+	en.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	rows.append(en)
+	rows.append(EpicUI.text("%s   ·   Bhagavad Gita %s" % [v["by"], ref], 17, EpicUI.MUTED))
+	for i in rows.size():
+		var c: Control = rows[i]
+		if c is Label:
+			c.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_verse.add_child(c)
+		c.modulate.a = 0.0
+		c.create_tween().tween_property(c, "modulate:a", 1.0, 0.7).set_delay(0.15 + i * 0.22)
+	return meaning
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var tap: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT
+	if event.is_action_pressed("ui_cancel"):
+		finish()
+	elif (tap or event.is_action_pressed("ui_accept")) and _ready_to_play and not _leaving:
+		if _words.visible and _words.visible_ratio < 1.0:
+			_words.visible_ratio = 1.0
+			_line_t = maxf(_line_t, 1.0)
+		elif _line_t > 0.25:
+			_next()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_go("war")
+
+
+## The story is told: on to the battle, or back to the map of the war.
+func finish() -> void:
+	if part == "after":
+		_war_state.told = ""
+		_go("war")
+		return
+	_war_state.begin(_war_state.day, 0 if part == "before" else _war_state.fight + 1)
+	_go("mace_duel" if _war_state.battle()["hero"] == "bhima" else "arena")
+
+
+func _go(scene: String) -> void:
+	if _leaving:
+		return
+	_leaving = true
+	_audio.play_sfx("ui_click")
+	var tw := create_tween()
+	tw.tween_property(_black, "color:a", 1.0, 0.45)
+	tw.parallel().tween_property(_card, "modulate:a", 0.0, 0.3)
+	# The loading threads must be done before their models go.
+	tw.tween_callback(func() -> void:
+		while not _models.is_empty():
+			await get_tree().process_frame
+		get_tree().change_scene_to_file("res://scenes/%s.tscn" % scene))
+
+
+# --- Direction ------------------------------------------------------------------
+
+func _direct(l: Array) -> void:
+	var who := "" if l[0] == "@" else model_of(l[0])
+	if not _actors.has(who):
+		who = ""
+	if not who.is_empty() and who != _speaker:
+		_partner = _speaker if not _speaker.is_empty() else _other(who)
+		_speaker = who
+	elif who.is_empty():
+		_speaker = ""
+	var shot := ""
+	var about := who
+	var doing: Array = []
+	for w: String in (l[2] if l.size() > 2 else "").split(" ", false):
+		if w.begins_with("shot:"):
+			var s := w.trim_prefix("shot:").split("@")
+			shot = s[0]
+			about = s[1] if s.size() > 1 else about
+		else:
+			doing.append(w)
+	if shot.is_empty():
+		if l[0] == "@":
+			shot = "sun"
+		elif who.is_empty():
+			shot = WIDE_SHOTS[_wides % WIDE_SHOTS.size()]
+			_wides += 1
+		else:
+			shot = FACE_SHOTS[_faces % FACE_SHOTS.size()]
+			_faces += 1
+	if about.is_empty():
+		about = _actors.keys()[0]
+	for id: String in _actors:  # listeners turn to the speaker, the speaker to whom they answer
+		if who.is_empty():
+			continue
+		var other := _partner if id == who else who
+		if other != id and _actors.has(other):
+			_actors[id]["face"] = _actors[other]["rig"].position
+	_cut(shot, about)
+	for d: String in doing:
+		_do(d.split(":"))
+
+
+func _other(id: String) -> String:
+	for o: String in _actors:
+		if o != id and _actors[o]["red"] != _actors[id]["red"]:
+			return o
+	return ""
+
+
+func _cut(shot: String, about: String) -> void:
+	_shot = shot
+	_subject = about
+	_shot_t = 0.0
+	_side = -_side
+	_frozen.clear()
+	for id: String in _actors:
+		var a: Dictionary = _actors[id]
+		var to: Vector3 = a["face"] - a["rig"].position
+		to.y = 0.0
+		_frozen[id] = {"p": a["goal"], "f": to.normalized() if to.length() > 0.1 else a["aim"]}
+		a["rig"].rotation.y = lerp_angle(a["rig"].rotation.y, atan2(-to.x, -to.z), 0.75)  # the cut hides the turn
+
+
+func _do(d: PackedStringArray) -> void:
+	var a: Dictionary = _actors.get(d[1], {}) if d.size() > 1 else {}
+	match d[0]:
+		"volley", "volley_red", "fire_red":
+			if d[0] == "volley":
+				WarField.volley(self, WarField.BLUE)
+			WarField.volley(self, -WarField.BLUE, 220, d[0] == "fire_red")
+		"cheer":
+			WarField.cheer(_troops, 4.0)
+		"conch":
+			_audio.play_sfx("conch_start")
+			_shake = 0.25
+		"thunder":
+			_flash()
+		"quake":
+			_shake = 1.0
+			_audio.play_sfx("astra_parvatastra", 0.8, -4.0)
+		"light":
+			var from := _light
+			_light = d[1]
+			create_tween().tween_method(func(t: float) -> void: WarField.light(self, from, _light, t), 0.0, 1.0, 2.2)
+		"vision":
+			var s: Vector3 = _frozen[_subject]["p"]
+			_omen = WarField.vision(self, s + WarField.ALONG * 40.0 + Vector3(0, 13.5, 0))
+			_audio.play_sfx("astra_brahmastra", 0.6, -4.0)
+		"vision_end":
+			if is_instance_valid(_omen):
+				_omen.queue_free()
+			_flash()
+	if a.is_empty():
+		return
+	var rig: HeroRig = a["rig"]
+	match d[0]:
+		"draw":
+			a["draw"] = 0.0
+		"loose":
+			if not a["mace"] and rig.pose.nocked:
+				rig.release()
+				_audio.play_sfx("bow_release")
+			a["draw"] = -1.0
+		"kneel":
+			rig.set_state("stun")
+		"fall":
+			rig.set_state("death")
+		"rise":
+			rig.set_state("alive")
+		"win":
+			rig.set_state("victory")
+		"go":
+			a["goal"] = rig.position + (a["face"] - rig.position).normalized() * float(d[2])
+			_frozen[d[1]]["p"] = a["goal"]
+		"cast":
+			if not a["mace"]:
+				rig.gesture(d[2])
+				var to: Vector3 = a["aim"] * 24.0 + Vector3(randf_range(-3, 3), 0, 0)
+				AstraFX.preview(d[2], projectile_root, rig, to)
+				_audio.play_sfx(get_node("/root/GameState").get_astra(d[2])["sfx_id"], 1.0, -3.0)
+		"strike":
+			if a["mace"]:
+				rig.act(d[2], 0.9)
+				_audio.play_sfx("mace_swing")
+
+
+func _flash() -> void:
+	_audio.play_sfx("astra_vajrastra", 0.7, -5.0)
+	var r := ColorRect.new()
+	r.color = Color(1.0, 0.97, 0.9, 0.85)
+	r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layer.add_child(r)
+	_layer.move_child(r, 0)
+	var tw := r.create_tween()
+	tw.tween_property(r, "color:a", 0.0, 0.7)
+	tw.tween_callback(r.queue_free)
+
+
+# --- Every frame ----------------------------------------------------------------
+
+func _process(delta: float) -> void:
+	delta = minf(delta, 0.05)
+	if not _ready_to_play:
+		return
+	_shot_t += delta
+	_line_t += delta
+	for id: String in _actors:
+		_drive(id, delta)
+	_shoot(delta)
+	_update_sky_mood(delta)
+	if _leaving:
+		return
+	var typed := not _words.visible or _words.visible_ratio >= 1.0
+	if not typed:
+		_words.visible_ratio += delta * 62.0 / maxf(1.0, _words.text.length())
+	_more.modulate.a = (0.55 + 0.45 * sin(_line_t * 4.0)) if typed else 0.0
+	if _line_t >= _line_len and typed and not _voice.playing:
+		_next()
+
+
+func _drive(id: String, delta: float) -> void:
+	var a: Dictionary = _actors[id]
+	var rig: HeroRig = a["rig"]
+	var gap: Vector3 = a["goal"] - rig.position
+	var vel := Vector3.ZERO
+	if gap.length() > 0.06:
+		vel = gap.normalized() * minf(2.4, gap.length() * 3.0 + 0.3)
+		rig.position += vel * delta
+	var drawing: bool = a["draw"] >= 0.0
+	if drawing:
+		a["draw"] += delta
+	var to: Vector3 = a["face"] - rig.position
+	var aim: Vector3 = ((to.normalized() if to.length() > 0.2 else a["aim"]) + Vector3(0, 0.03, 0)).normalized()
+	if rig._state in ["alive", "victory"]:
+		rig.rotation.y = lerp_angle(rig.rotation.y, atan2(-aim.x, -aim.z), 1.0 - exp(-5.0 * delta))
+	# Whoever speaks moves their head with the words.
+	var nod := sin(_line_t * 5.3) * 0.035 + sin(_line_t * 8.9) * 0.02 if id == _speaker and _words.visible_ratio < 1.0 else 0.0
+	var look := aim + Vector3(0, nod, 0)
+	var local := rig.global_basis.inverse() * vel
+	# The camera follows a head that sinks or falls.
+	var crown: float = rig.bone_position("head").y - rig.global_position.y + 0.10
+	if not a.has("tall"):
+		a["tall"] = crown
+		a["now"] = crown
+	var down: bool = rig._state in ["stun", "death"]
+	a["now"] = lerpf(a["now"], crown if down else float(a["tall"]), 1.0 - exp(-4.0 * delta))
+	if a["mace"]:
+		(rig as MaceRig).advance(delta, local, false, look)
+	else:
+		rig.update_state(delta, local, true, drawing, clampf((float(a["draw"]) - 0.2) / 0.9, 0.0, 1.0), aim, look)
+
+
+## The camera: place, point and lens for the present shot, always slowly on the move.
+func _frame() -> Array:
+	var t := _shot_t
+	var me: Dictionary = _frozen[_subject]
+	var s: Vector3 = me["p"]
+	var f: Vector3 = me["f"]
+	var r := f.cross(Vector3.UP) * _side
+	var h: float = _actors[_subject]["now"]
+	var up := Vector3.UP
+	var other := _partner if _partner != _subject and _frozen.has(_partner) else _other(_subject)
+	var o: Vector3 = _frozen[other]["p"] if _frozen.has(other) else s + f * 6.0
+	var line := (s - o).normalized()
+	var cross := line.cross(up) * _side
+	match _shot:
+		"face":
+			return [s + f * (1.25 - 0.012 * t) + r * 0.32 + up * (h + 0.02), s + r * -0.06 + up * (h - 0.07), 32.0]
+		"close":
+			return [s + f * (1.95 - 0.03 * t) + r * 0.72 + up * (h + 0.03), s + r * -0.16 + up * (h - 0.17), 32.0]
+		"over":
+			return [o - line * 1.25 + cross * 0.62 + up * (h + 0.18), s + up * (h - 0.32 + 0.01 * t), 27.0 - 0.25 * t]
+		"low":
+			return [s + f * 2.5 + r * (1.0 - 0.05 * t) + up * 0.55, s + up * (h - 0.42), 42.0]
+		"medium":
+			return [s + f * (3.5 - 0.06 * t) + r * 1.5 + up * 1.5, s + r * -0.3 + up * (h - 0.55), 36.0]
+		"back":
+			return [s - f * 2.7 + r * (0.95 - 0.04 * t) + up * (h + 0.15), s + f * 14.0 + up * 1.7, 42.0]
+		"walk":
+			var now: Vector3 = _actors[_subject]["rig"].position
+			return [now + f * 3.3 + r * 0.9 + up * 0.8, now + up * (h - 0.45), 42.0]
+		"two":
+			var mid := (s + o) * 0.5
+			return [mid + cross * (s.distance_to(o) * 0.8 + 1.6) + line * (0.6 - 0.12 * t) + up * 1.35, mid + up * 1.0, 38.0]
+		"sun":
+			var glow := Vector3(sun_light.basis.z.x, 0, sun_light.basis.z.z).normalized()
+			return [s - glow * (3.3 + 0.05 * t) + glow.cross(up) * 0.75 + up * 0.75, s + glow.cross(up) * 0.35 + up * (h - 0.02), 44.0]
+		"chariot":
+			var c: WarChariot = _chariots.get(_subject, _chariots.values()[0] if not _chariots.is_empty() else null)
+			if c:
+				var k := c.global_transform.basis
+				return [c.position + k.z * 7.0 + k.x * (4.2 - 0.25 * t) * _side + up * 0.9, c.position + k.z * 0.8 + up * 1.7, 42.0]
+		"blue", "red":
+			var d := WarField.BLUE * (1.0 if _shot == "blue" else -1.0)
+			return [d * 24.0 + WarField.ALONG * (-9.0 + 0.55 * t) + up * 2.3, d * 40.0 + WarField.ALONG * (0.5 + 0.55 * t) + up * 2.3, 40.0]
+		"sky":
+			return [WarField.ALONG * -13.0 + up * 1.4, WarField.BLUE * -4.0 + WarField.ALONG * 8.0 + up * (9.5 - 0.25 * t), 58.0]
+		"vision":
+			return [s - WarField.ALONG * (4.6 + 0.06 * t) + WarField.BLUE * 1.1 + up * 1.0, s + WarField.ALONG * 40.0 + up * 11.5, 52.0]
+		"dark":
+			return [s + f * (1.7 - 0.02 * t) + r * 1.0 + up * (h - 0.35), s + up * (h - 0.10), 34.0]
+	return [WarField.ALONG * -25.0 + WarField.BLUE * (5.0 - 0.6 * t) + up * (8.0 - 0.16 * t), WarField.ALONG * 4.0 + up * 0.5, 50.0]  # field
+
+
+func _shoot(delta: float) -> void:
+	var v := _frame()
+	var sway := Vector3(sin(_shot_t * 0.7) * 0.012, sin(_shot_t * 0.93) * 0.009, 0)
+	_shake = maxf(0.0, _shake - delta * 1.2)
+	sway += Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.14 * _shake
+	camera.fov = v[2]
+	# The black bars leave the picture 40 of 720 lines higher than the screen's middle.
+	var low := (v[0] as Vector3).distance_to(v[1]) * tan(deg_to_rad(v[2] * 0.5)) * 0.111
+	camera.look_at_from_position(v[0] + sway, v[1] + sway * 0.5 - Vector3(0, low, 0))

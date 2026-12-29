@@ -27,6 +27,9 @@ var match_ended: bool = false
 var is_paused: bool = false
 var _low_time_voice_played: bool = false
 var _rematch_asked: bool = false
+var _war := {}  # the battle of the eighteen days being fought, if any (see WarDays)
+var _cues := []
+var _call := ""  # an astra the foe is about to call
 
 # Camera & crosshair feel
 var _cam_shake: float = 0.0
@@ -55,7 +58,8 @@ func _ready() -> void:
 	var gs: Node = get_node_or_null("/root/GameState")
 	if gs and gs.has_method("reset_match_state"):
 		gs.reset_match_state()
-	time_remaining = float(gs.get("match_duration")) if gs else MATCH_TIME_SECONDS
+	_war = get_node("/root/Campaign").battle()
+	time_remaining = float(_war.get("time", gs.get("match_duration"))) if gs else MATCH_TIME_SECONDS
 
 	projectile_root = Node3D.new()
 	projectile_root.name = "Projectiles"
@@ -67,6 +71,9 @@ func _ready() -> void:
 	_setup_battlefield_props()
 	_setup_camera()
 	_spawn_archers()
+	if not _war.is_empty():
+		_apply_war()
+	get_node("/root/AudioManager").play_music("" if _war.is_empty() else "war")
 	_setup_hud()
 	if player_archer is MahayudhaArcher and camera:
 		AstraFX.warm_up(camera, player_archer.equipped_astras + opponent_archer.equipped_astras)
@@ -91,7 +98,8 @@ func _ready() -> void:
 			n.process_mode = Node.PROCESS_MODE_PAUSABLE
 	_set_combat_input(true)
 	if hud and hud.has_method("show_feedback"):
-		hud.show_feedback(_intro_hint(hud.is_touch_mode()), Color(0.97, 0.92, 0.8), 4.5)
+		var hint := _intro_hint(hud.is_touch_mode())
+		hud.show_feedback(hint if _war.is_empty() else String(_war["goal"]).to_upper() + "\n" + hint, Color(0.97, 0.92, 0.8), 4.5)
 
 	match_active = true
 	match_ended = false
@@ -449,6 +457,14 @@ func _spawn_archers() -> void:
 	if gs and gs.HERO_ASTRAS.has(opp_char_id):
 		opp_astras = gs.HERO_ASTRAS[opp_char_id]
 
+	if not _war.is_empty():
+		player_char_id = _war["hero"]
+		opp_char_id = _war["foe"]
+		player_astras = get_node("/root/Campaign").astras
+		opp_astras = _war.get("foe_astras", gs.HERO_ASTRAS[opp_char_id])
+		p_name = _war.get("as", WarDays.NAMES[player_char_id])
+		o_name = WarDays.NAMES[opp_char_id]
+
 	player_archer = ArcherScript.new()
 	player_archer.name = "PlayerArcher"
 	player_archer.configure(player_char_id, p_name, true, false, false, player_astras, gs)
@@ -494,6 +510,47 @@ func _spawn_archers() -> void:
 	opponent_archer.took_damage.connect(_on_opponent_took_damage)
 	player_archer.defeated.connect(_on_archer_defeated)
 	opponent_archer.defeated.connect(_on_archer_defeated)
+
+
+## A battle of the eighteen days: its light, its armies, and how the foe fights.
+func _apply_war() -> void:
+	WarField.light(self, _war["light"])
+	WarField.armies(self, 110)
+	opponent_archer.max_hp *= float(_war["hp"])
+	opponent_archer.hp = opponent_archer.max_hp
+	opponent_archer.ai_skill = get_node("/root/Campaign").foe_skill()
+	var might: float = get_node("/root/Campaign").foe_might()
+	if opponent_archer is MaceFighter:
+		opponent_archer.power *= might
+	else:
+		opponent_archer.might = might
+		opponent_archer._ai_astra_delay = lerpf(9.0, 3.0, opponent_archer.ai_skill)
+	# Most of these men live to fight another day.
+	opponent_archer.yields = not _war.get("falls", false)
+	player_archer.yields = not _war.has("as")
+	_cues = (_war["cues"] as Array).duplicate()
+
+
+## What is said and done when the foe weakens.
+func _run_cues() -> void:
+	if not _cues.is_empty() and opponent_archer.hp > 0.0 and opponent_archer.hp <= opponent_archer.max_hp * float(_cues[0][0]):
+		var c: Array = _cues.pop_front()
+		if hud:
+			hud.show_feedback(c[1], Color(1.0, 0.86, 0.5), 2.8)
+		if c[2] == "slow":
+			opponent_archer.ai_skill = 0.0
+			opponent_archer.move_speed *= 0.35
+		else:
+			_call = c[2]
+	if not _call.is_empty():
+		var slot: int = opponent_archer.equipped_astras.find(_call)
+		if slot < 0:
+			_call = ""
+			return
+		opponent_archer.energy = opponent_archer.max_energy
+		opponent_archer.astra_cooldowns[slot] = 0.0
+		if opponent_archer.trigger_astra(slot):
+			_call = ""
 
 
 func _park_chariot(hero: String, at: Vector3) -> void:
@@ -619,6 +676,10 @@ func _process(delta: float) -> void:
 
 	if match_active and not match_ended and not get_tree().paused:
 		time_remaining = max(0.0, time_remaining - delta)
+		if not _war.is_empty():
+			_run_cues()
+			if _war["rule"] == "sunset":
+				WarField.light(self, _war["light"], "dusk", 1.0 - time_remaining / float(_war["time"]))
 		if hud and hud.has_method("update_timer"):
 			hud.update_timer(time_remaining)
 		elif _fallback_status_label and player_archer and opponent_archer:
@@ -910,6 +971,9 @@ func _update_heartbeat() -> void:
 func _resolve_timeout_winner() -> void:
 	if match_ended:
 		return
+	if _war.get("rule", "") != "":
+		_end_match("player" if _war["rule"] == "hold" else "opponent")
+		return
 	var p_pct: float = player_archer.hp / max(1.0, player_archer.max_hp)
 	var o_pct: float = opponent_archer.hp / max(1.0, opponent_archer.max_hp)
 	if abs(p_pct - o_pct) < 0.001:
@@ -932,6 +996,9 @@ func _end_match(winner: String) -> void:
 	var gs: Node = get_node_or_null("/root/GameState")
 	if gs:
 		gs.set("winner_id", winner)
+
+	if not _war.is_empty():
+		get_node("/root/Campaign").finish(winner == "player", player_archer.hp / player_archer.max_hp)
 
 	var audio := get_node_or_null("/root/AudioManager")
 	if audio and audio.has_method("play_sfx"):
@@ -958,6 +1025,8 @@ func _end_match(winner: String) -> void:
 		# Let the killing blow and victory pose land before the card covers them.
 		get_tree().create_timer(1.6).timeout.connect(func() -> void:
 			if is_instance_valid(self) and is_instance_valid(hud):
+				if not _war.is_empty():
+					hud.set_war_result(is_victory, _war.get("win", ""))
 				hud.show_match_result(is_victory, w_name, subtitle))
 	elif _fallback_status_label:
 		_fallback_status_label.text = "MATCH OVER — WINNER: %s" % winner.to_upper()
@@ -1049,6 +1118,9 @@ func _on_rematch_requested() -> void:
 		_feedback("WAITING FOR OPPONENT...", Color(1.0, 0.86, 0.4))
 		nc.send_rematch()
 		return
+	if not _war.is_empty() and not get_node("/root/Campaign").told.is_empty():
+		get_tree().change_scene_to_file("res://scenes/cutscene.tscn")
+		return
 	get_tree().reload_current_scene()
 
 
@@ -1058,4 +1130,4 @@ func _on_menu_requested() -> void:
 		var nc: Node = get_node_or_null("/root/NetworkClient")
 		if nc and nc.has_method("leave_room"):
 			nc.leave_room()
-	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+	get_tree().change_scene_to_file("res://scenes/%s.tscn" % ("main_menu" if _war.is_empty() else "war"))

@@ -88,6 +88,14 @@ Touch controls are automatically displayed on Android / touch-enabled devices (`
 | **Kripacharya** (`kripacharya`) | Curved Ash Bow | Royal Preceptor — agile, rapid fire, crisp crits |
 | **Ashwatthama** (`ashwatthama`) | Great Bow | Son of Drona — hits hard, wears less |
 
+### The Eighteen Days
+
+The story of the war, day by day, with cutscenes on the battlefield, battles with their own goals, and astras won on the way. Days 1 to 5 can be played.
+
+### Bhagavad Gita
+
+All 700 verses in Sanskrit with transliteration, plain English, Annie Besant's translation (1922), Hindi and word by word. Meanings: Bhagavad Gita verse data from readgita.com (https://readgita.com), CC BY 4.0.
+
 ### Mace duels
 
 **Bhima** (stronger, special *Earthquake*) against **Duryodhana** (faster, special *Diamond Body*, weak at the thighs).

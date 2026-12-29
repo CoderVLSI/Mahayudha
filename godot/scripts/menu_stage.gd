@@ -13,6 +13,8 @@ const MODES := {
 	"warriors": {"you": Vector3(1.25, 0, 0.6), "foe": Vector3(5.6, 0, 0.6), "key": 3.0, "shot": "you"},
 	"astras": {"you": Vector3(0.75, 0, 0.6), "foe": Vector3(5.6, 0, 0.6), "key": 2.4, "shot": "arsenal"},
 	"lobby": {"you": Vector3(-2.35, 0, 0.6), "foe": Vector3(2.35, 0, 0.6), "key": 3.4, "shot": "lobby"},
+	"war": {"you": Vector3(1.0, 0, 0.6), "foe": Vector3(3.1, 0, -0.3), "key": 2.6, "shot": "war"},
+	"gita": {"you": Vector3(1.25, 0, 0.6), "foe": Vector3(5.6, 0, 0.6), "key": 1.9, "shot": "gita"},
 }
 
 ## Camera place and the point it looks at.
@@ -27,6 +29,9 @@ const SHOTS := {
 	"foe": [Vector3(5.1, 1.25, 5.3), Vector3(5.3, 0.80, 0.6)],
 	"arsenal": [Vector3(-0.1, 0.75, 6.4), Vector3(0.45, 1.10, 0.6)],
 	"lobby": [Vector3(0.0, 1.25, 6.3), Vector3(0.0, 0.92, 0.6)],
+	"war": [Vector3(0.25, 0.95, 6.0), Vector3(0.70, 0.98, 0.0)],
+	"war_mace": [Vector3(0.2, 1.0, -1.0), Vector3(-0.55, 0.95, -8.3)],
+	"gita": [Vector3(-1.0, 1.7, 7.5), Vector3(-1.5, 3.0, -20.0)],
 }
 const TOUR := ["wide", "warrior", "mace", "chariot"]
 
@@ -103,6 +108,10 @@ func _ready() -> void:
 func set_mode(m: String) -> void:
 	mode = m
 	turn = 0.0
+	var war := get_node("/root/Campaign")
+	war.playing = false
+	war.choosing = war.choosing and m == "astras"
+	get_node("/root/AudioManager").play_music("story" if m in ["war", "gita"] or war.choosing else "")
 	var gs := get_node("/root/GameState")
 	for pair in [["you", gs.selected_player_char], ["foe", gs.selected_opponent_char]]:
 		if _hero[pair[0]].is_empty():
@@ -111,13 +120,17 @@ func set_mode(m: String) -> void:
 		else:
 			set_hero(pair[0], pair[1])
 	show_foe(m != "lobby")
-	if m == "menu" and maces.is_empty():
+	show_maces(m == "menu")
+	show_shot(MODES[m]["shot"])
+
+
+func show_maces(on: bool) -> void:
+	if on and maces.is_empty():
 		maces.append(_stand(MaceRig.new(), "bhima", BHIMA_AT, _yaw(BHIMA_AT, DURYO_AT + Vector3(0, 0, 1.6))))
 		maces.append(_stand(MaceRig.new(), "duryodhana", DURYO_AT, _yaw(DURYO_AT, BHIMA_AT + Vector3(0, 0, 1.6))))
 	for r in maces:
-		r.visible = m == "menu"
+		r.visible = on
 		r.process_mode = Node.PROCESS_MODE_INHERIT if r.visible else Node.PROCESS_MODE_DISABLED
-	show_shot(MODES[m]["shot"])
 
 
 func _process(delta: float) -> void:
@@ -162,7 +175,7 @@ func set_hero(role: String, hero: String) -> void:
 		_wanted.erase(role)
 		return
 	_wanted[role] = hero
-	for path in _files(hero):
+	for path in files(hero):
 		if not _held.has(path):
 			ResourceLoader.load_threaded_request(path)
 			_held[path] = null
@@ -179,9 +192,9 @@ func preview_astra(id: String) -> void:
 		AstraFX.preview(id, _fx, archer, Vector3(4.5, 0, -11.0))
 
 
-func _files(hero: String) -> Array:
+static func files(hero: String) -> Array:
 	var out := []
-	for p in ["models/%s.glb", "models/bow_%s.glb", "models/arrow_%s.glb", "models/chariot_%s.glb", "textures/heroes/%s_body.jpg", "textures/heroes/%s_body_n.png", "textures/heroes/%s_body_orm.png", "textures/heroes/%s_face.jpg"]:
+	for p in ["models/%s.glb", "models/bow_%s.glb", "models/arrow_%s.glb", "models/chariot_%s.glb", "models/mace_%s.glb", "textures/heroes/%s_body.jpg", "textures/heroes/%s_body_n.png", "textures/heroes/%s_body_orm.png", "textures/heroes/%s_face.jpg"]:
 		var path: String = "res://assets/" + p % hero
 		if ResourceLoader.exists(path):
 			out.append(path)
@@ -191,7 +204,7 @@ func _files(hero: String) -> Array:
 func _finish_loading() -> void:
 	for role: String in _wanted.keys():
 		var ready := true
-		for path in _files(_wanted[role]):
+		for path in files(_wanted[role]):
 			if _held.get(path) == null:
 				if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 					ready = false
@@ -261,12 +274,12 @@ func _drive(delta: float) -> void:
 	_draw_for = _draw_for + delta if drawing else 0.0
 	_walk(archer, "you", delta, drawing)
 	_walk(rival, "foe", delta, false)
-	if mode != "menu":
+	if maces.is_empty() or not maces[0].visible:
 		return
 	_taunt -= delta
 	for i in maces.size():
 		var other := maces[1 - i].global_position
-		maces[i].advance(delta, Vector3.ZERO, shot == "mace" and sin(_t * 0.9 + i * PI) > 0.55, (other - maces[i].global_position).normalized())
+		maces[i].advance(delta, Vector3.ZERO, shot.ends_with("mace") and sin(_t * 0.9 + i * PI) > 0.55, (other - maces[i].global_position).normalized())
 	if _taunt <= 0.0 and maces.size() == 2:
 		_taunt = 7.0
 		var swinging := int(_t) % 2

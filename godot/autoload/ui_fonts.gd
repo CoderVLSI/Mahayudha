@@ -5,9 +5,12 @@ const HEADING_SIZE := 22
 
 var _title: Font = preload("res://assets/fonts/font_title.ttf")
 var _body: Font = preload("res://assets/fonts/font_body.ttf")
+var _sanskrit: Font = preload("res://assets/fonts/font_sanskrit.ttf")
 
 
 func _init() -> void:
+	for f in [_body, _title]:  # Devanagari and the rarer marks of transliteration
+		f.fallbacks = [_sanskrit]
 	ThemeDB.fallback_font = _body
 
 

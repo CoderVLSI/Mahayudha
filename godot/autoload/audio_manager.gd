@@ -282,6 +282,33 @@ func start_ambient_wind() -> void:
 		_ambient_player.play()
 
 
+var _music: AudioStreamPlayer = null
+var _music_id := ""
+
+
+## Fade over to a piece in assets/audio/music, or to silence with "".
+func play_music(id: String) -> void:
+	if id == _music_id:
+		return
+	_music_id = id
+	if _music:
+		var old := _music
+		_music = null
+		var out := old.create_tween()
+		out.tween_property(old, "volume_db", -50.0, 1.2)
+		out.tween_callback(old.queue_free)
+	if id.is_empty():
+		return
+	var tune := load("res://assets/audio/music/%s.ogg" % id) as AudioStreamOggVorbis
+	tune.loop = true
+	_music = AudioStreamPlayer.new()
+	_music.stream = tune
+	_music.volume_db = -40.0
+	add_child(_music)
+	_music.play()
+	_music.create_tween().tween_property(_music, "volume_db", -9.0, 1.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
 func set_heartbeat(on: bool) -> void:
 	if on and _heart_player == null:
 		var beat := (load("res://assets/audio/sfx/heartbeat_loop.wav") as AudioStreamWAV).duplicate() as AudioStreamWAV

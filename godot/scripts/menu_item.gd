@@ -16,7 +16,7 @@ static func make(text_: String, big_: bool) -> MenuItem:
 	b.name = text_.to_pascal_case()
 	b.big = big_
 	b.flat = true
-	b.custom_minimum_size = Vector2(430, 62 if big_ else 50)
+	b.custom_minimum_size = Vector2(430, 57 if big_ else 46)
 	b.focus_mode = Control.FOCUS_ALL
 	for s in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
 		b.add_theme_stylebox_override(s, StyleBoxEmpty.new())
