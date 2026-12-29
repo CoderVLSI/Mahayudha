@@ -26,6 +26,10 @@ var gesture_time := 0.0
 var gesture_weight := 0.0
 var gesture_legs := 0.0  # 0 while running: the feet belong to the run
 
+## A charioteer: both hands forward on the reins.
+var reins := 0.0
+var reins_pull := 0.5
+
 var _sk: Skeleton3D
 var _b := {}
 var _chains: Array = []
@@ -87,6 +91,10 @@ func _process_modification() -> void:
 	var to_local := _sk.global_transform.basis.orthonormalized().inverse()
 	if gesture_weight > 0.001:
 		_solve_gesture()
+	if reins > 0.001:
+		for s in ["L", "R"]:
+			var x := -0.13 if s == "L" else 0.13
+			_reach("upperarm." + s, "forearm." + s, "hand." + s, Vector3(x, 0.86 + 0.03 * reins_pull, -0.40 + 0.07 * reins_pull), Vector3(x * 6.0, -1, 0.3), reins)
 	_solve_aim(to_local)
 	_solve_bow(dt)
 	_solve_cloth(dt)

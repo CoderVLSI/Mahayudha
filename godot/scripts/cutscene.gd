@@ -58,6 +58,7 @@ var _wheel: Node3D
 var _sky_fires: Node3D
 var _bed_yaw := 0.0
 var _cosmos: Vishvarupa
+var _riding := {}  # who is being driven, by whom
 var _heart: AudioStreamPlayer
 var _named := {}  # names of Krishna explained in this scene
 var _gloss: Label
@@ -242,11 +243,50 @@ func _seat(id: String) -> void:
 
 ## Is this person where the scene is now?
 func _here(id: String) -> bool:
+	if _riding.get("driver", "") == id:  # he holds the reins
+		return false
 	if _actors[id].has("left") or WarDays.PASSING.has(id) and not _named_now.has(id):
 		return false
 	if _place == "wheel":
 		return id == "abhimanyu" or _actors[id]["red"] and not WarDays.PALACE.has(id)
 	return id == "arjuna" if _place == "cosmos" else WarDays.PALACE.has(id) == (_place == "palace")
+
+
+## `id` stands on the chariot while `driver` takes it along the front between the armies.
+func _ride(id: String, driver: String) -> void:
+	var c: WarChariot = _chariots.get(id)
+	if c == null:
+		return
+	_riding = {"c": c, "id": id, "driver": driver, "at": c.transform, "was": _actors[id]["rig"].position, "face": _actors[id]["face"]}
+	if c.driver == null:
+		c.take(driver)
+	c.driver.visible = true
+	c.position = WarField.BLUE * 6.5 - WarField.ALONG * 15.0
+	c.rotation = Vector3(0, atan2(WarField.ALONG.x, WarField.ALONG.z), 0)
+	c.speed = 6.0
+	_carry_rider()
+
+
+func _carry_rider() -> void:
+	var c: WarChariot = _riding["c"]
+	var a: Dictionary = _actors[_riding["id"]]
+	a["rig"].position = c.transform * c._stand
+	a["goal"] = a["rig"].position
+	a["face"] = a["rig"].position + c.transform.basis.z * 6.0 - WarField.BLUE * 5.0
+
+
+func _step_down() -> void:
+	if _riding.is_empty():
+		return
+	var c: WarChariot = _riding["c"]
+	c.speed = 0.0
+	c.transform = _riding["at"]
+	c.driver.visible = false
+	var a: Dictionary = _actors[_riding["id"]]
+	a["rig"].position = _riding["was"]
+	a["goal"] = _riding["was"]
+	a["face"] = _riding["face"]
+	_riding = {}
 
 
 func _go_to(place: String) -> void:
@@ -570,6 +610,7 @@ func _go(scene: String) -> void:
 # --- Direction ------------------------------------------------------------------
 
 func _direct(l: Array) -> void:
+	_step_down()
 	var who := model_of(voice_of(l))
 	for w: String in (l[2] if l.size() > 2 else "").split(" ", false):
 		if w.begins_with("place:"):
@@ -621,6 +662,9 @@ func _direct(l: Array) -> void:
 			_actors[id]["face"] = _actors[other]["rig"].position
 	if shot == "sight":  # turned away from the throne, towards what only they can see
 		_actors[about]["face"] = _actors[about]["rig"].position + Vector3(-0.25, 0, 1) * 6.0
+	for w: String in (l[2] if l.size() > 2 else "").split(" ", false):
+		if w.begins_with("ride:"):
+			_ride(w.get_slice(":", 1), w.get_slice(":", 2))
 	_cut(shot, about)
 	for d: String in doing:
 		_do(d.split(":"))
@@ -839,6 +883,9 @@ func _process(delta: float) -> void:
 	for id: String in _actors:
 		if _here(id):
 			_drive(id, delta)
+	if not _riding.is_empty():
+		_riding["c"].position += _riding["c"].transform.basis.z * _riding["c"].speed * delta
+		_carry_rider()
 	_shoot(delta)
 	_update_sky_mood(delta)
 	if _leaving:
@@ -925,6 +972,11 @@ func _frame() -> Array:
 		"sun":
 			var glow := Vector3(sun_light.basis.z.x, 0, sun_light.basis.z.z).normalized()
 			return [s - glow * (3.3 + 0.05 * t) + glow.cross(up) * 0.75 + up * 0.75, s + glow.cross(up) * 0.35 + up * (h - 0.02), 44.0]
+		"ride":  # beside the horses as they run
+			if not _riding.is_empty():
+				var c: Vector3 = _riding["c"].position
+				var go: Vector3 = WarField.ALONG
+				return [c + go * (6.6 - 0.35 * t) - WarField.BLUE * 4.6 + up * 1.3, c + go * 0.9 + up * 1.75, 44.0]
 		"chariot":
 			var c: WarChariot = _chariots.get(_subject, _chariots.values()[0] if not _chariots.is_empty() else null)
 			if c:

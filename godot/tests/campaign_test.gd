@@ -101,6 +101,17 @@ func words() -> void:
 	ok(total == 700 and bad.is_empty(), "the Gita is whole: 700 verses, each with every reading", bad.slice(0, 5))
 	var lost := glyphs.keys().filter(func(g: int) -> bool: return g > 32 and g != 0x200D and g != 0x200C and not fonts.any(func(f: Font) -> bool: return f.has_char(g)))
 	ok(lost.is_empty(), "every letter of it can be drawn", lost)
+	var unseen := []  # who speaks a verse is who we see
+	for d in WarDays.DAYS.size():
+		var lines: Array = WarDays.DAYS[d]["before"] + WarDays.DAYS[d]["after"]
+		for b: Dictionary in WarDays.DAYS[d]["battles"]:
+			lines += b.get("lead", [])
+		for l: Array in lines:
+			if l[0] == "@":
+				var by: String = load("res://scripts/cutscene.gd").voice_of(l)
+				if by != "sanjaya" and not "shot:form_" in (l[2] if l.size() > 2 else "") and not ("@" + by) in (l[2] if l.size() > 2 else ""):
+					unseen.append("day %d %s by %s: %s" % [d + 1, l[1], by, l[2] if l.size() > 2 else ""])
+	ok(unseen.is_empty(), "whoever speaks a verse is in the picture", unseen)
 	ok(WarDays.DAYS.size() == 19, "eighteen days and the night after")
 	var ids: Array = gs.CHARACTER_ORDER + gs.MACE_FIGHTERS.keys() + ["abhimanyu"]
 	var gifts := []
@@ -149,7 +160,7 @@ func progress() -> void:
 	var strong: float = war.foe_skill()
 	for i in 9:
 		war.finish(false, 0.0)
-	ok(is_equal_approx(war.foe_skill(), strong - 0.16) and war.won == 0, "a foe who keeps winning grows weaker, up to a point", war.foe_skill())
+	ok(is_equal_approx(war.foe_skill(), maxf(0.0, strong - 0.16)) and war.won == 0, "a foe who keeps winning grows weaker, up to a point", war.foe_skill())
 	war.begin(0)
 	war.finish(true, 0.4)
 	ok(war.won == 1 and war.stars[0] == 2 and war.gift == "suryastra" and war.told == "after", "a won day opens the next and brings its astra")
@@ -289,6 +300,14 @@ func flow() -> void:
 	await wait(260)
 	var a := current_scene
 	ok(a.match_active and a.opponent_archer.character_id == "bhishmacharya" and a.player_archer.equipped_astras == war.astras, "the right two fight, with the astras of the war")
+	var car: WarChariot = a.player_archer.mount
+	ok(car != null and car.driver != null and car.driver._state == "sit" and a.opponent_archer.mount != null, "Arjuna fights from his chariot, Krishna on the driver's seat; Bhishma has his own")
+	var from := a.player_archer.global_position as Vector3
+	key(KEY_D, true)
+	await wait(90)
+	key(KEY_D, false)
+	var floor_at: Vector3 = car.global_transform * car._stand
+	ok(from.distance_to(a.player_archer.global_position) > 5.0 and Vector2(floor_at.x, floor_at.z).distance_to(Vector2(a.player_archer.global_position.x, a.player_archer.global_position.z)) < 0.25, "the horses carry him, and his feet stay on the floor", from.distance_to(a.player_archer.global_position))
 	a.player_archer.hp = a.player_archer.max_hp
 	a.opponent_archer.hp = a.opponent_archer.max_hp * 0.25
 	var called := [false]

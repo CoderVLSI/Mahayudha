@@ -490,6 +490,8 @@ func _spawn_archers() -> void:
 	opponent_archer._ai_astra_delay = lerpf(7.0, 3.0, opponent_archer.ai_skill)
 	# Each hero's own chariot waits behind them, off the line of fire.
 	for pair in [[player_archer, 0.30], [opponent_archer, 0.30]]:
+		if not _war.is_empty() and _board(pair[0]):
+			continue
 		var home: Vector3 = pair[0].global_position
 		_park_chariot(pair[0].character_id, home.normalized().rotated(Vector3.UP, pair[1]) * 26.0)
 
@@ -537,9 +539,13 @@ func _run_cues() -> void:
 		var c: Array = _cues.pop_front()
 		if hud:
 			hud.show_feedback(c[1], Color(1.0, 0.86, 0.5), 2.8)
+		if "PRESSES THE CHARIOT" in String(c[1]) and player_archer.mount:
+			player_archer.mount.press()
 		if c[2] == "slow":
 			opponent_archer.ai_skill = 0.0
 			opponent_archer.move_speed *= 0.35
+			if opponent_archer.mount:
+				opponent_archer.mount.stuck = opponent_archer.character_id == "karna"
 		else:
 			_call = c[2]
 	if not _call.is_empty():
@@ -551,6 +557,23 @@ func _run_cues() -> void:
 		opponent_archer.astra_cooldowns[slot] = 0.0
 		if opponent_archer.trigger_astra(slot):
 			_call = ""
+
+
+## In the war the archers fight from their chariots, as the epic tells it.
+func _board(who: Node3D) -> bool:
+	if _war.get("on_foot", []).has(who.character_id):
+		return true  # nor does it wait for him
+	var c := WarChariot.new()
+	if not c.setup(who.character_id):
+		c.free()
+		return false
+	add_child(c)
+	var to := -who.global_position
+	who.board(c, _war.get("drivers", {}).get(who.character_id, CHARIOTEERS.get(who.character_id, "sanjaya")), atan2(to.x, to.z) + 1.1)
+	return true
+
+
+const CHARIOTEERS := {"arjuna": "krishna"}
 
 
 func _park_chariot(hero: String, at: Vector3) -> void:
@@ -772,6 +795,8 @@ func _update_camera(delta: float) -> void:
 	var sway: float = sin(_cam_orbit_time * 0.42) * 0.18
 	var draw_zoom: float = player_archer.get_draw_ratio() if player_archer.has_method("get_draw_ratio") else 0.0
 	var cam_dist: float = lerp(7.8, 6.2, draw_zoom)
+	if player_archer.mount:
+		cam_dist += 2.2
 	var desired_pos: Vector3 = player_archer.global_position + rotated_back * cam_dist + right_vec * (1.45 + sway) + Vector3(0, lerp(3.45, 2.75, draw_zoom), 0)
 
 	camera.global_position = camera.global_position.lerp(desired_pos, clamp(8.5 * delta, 0.0, 1.0))

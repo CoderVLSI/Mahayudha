@@ -11,6 +11,8 @@ extends RefCounted
 ##   falls          the foe really falls here; otherwise they withdraw alive, as the epic tells it
 ##   skill, hp      how well the foe fights on Normal (0..1), and their health against the usual
 ##   light          morning, noon, dusk, storm, night or eclipse
+##   (in a line: ride:arjuna:krishna shot:ride   he stands on his chariot, Krishna drives it past the armies)
+##   on_foot        who has lost his chariot, or left it; drivers: who holds whose reins
 ##   cues           [foe's health left, words, what happens]: "slow", or an astra the foe calls at once
 ##   lead           story lines told before a second or third battle
 
@@ -106,7 +108,7 @@ const DAYS: Array[Dictionary] = [
 			["sanjaya", "Before the first arrow, Yudhishthira put down his weapons and walked alone into our ranks. He touched the feet of Bhishma, of Drona and of Kripa, and asked their leave to fight them. They blessed him.", "shot:two@yudhishthira to:bhishmacharya go:yudhishthira:4.4 fold:yudhishthira light:morning"],
 			["yudhishthira", "Whoever will stand with us, let him come over now. I will take him as my own.", "shot:low@yudhishthira to:yuyutsu raise:yudhishthira"],
 			["yuyutsu", "I am Dhritarashtra's son. But my brothers are wrong, and I will fight for what is right.", "shot:close@yuyutsu go:yuyutsu:3.0 cheer"],
-			["arjuna", "Achyuta, drive my chariot between the two armies. Let me see who has come to die here.", "shot:over@arjuna to:krishna leave:yudhishthira"],
+			["arjuna", "Achyuta, drive my chariot between the two armies. Let me see who has come to die here.", "shot:ride@arjuna ride:arjuna:krishna leave:yudhishthira"],
 			["sanjaya", "He looked, and saw grandfathers, teachers, uncles, brothers, sons and friends, on both sides.", "shot:red"],
 			["arjuna", "My limbs fail. My mouth is dry. Gandiva slips from my hand.", "shot:close@arjuna to:krishna kneel:arjuna"],
 			["@", "1.32", "shot:low@arjuna to:krishna"],
@@ -139,7 +141,7 @@ const DAYS: Array[Dictionary] = [
 			["@", "11.51", "place:field shot:over@arjuna to:krishna fold:arjuna"],
 			["@", "18.66", "shot:close@krishna to:arjuna bless:krishna"],
 			["@", "18.73", "shot:close@arjuna to:krishna rise:arjuna"],
-			["sanjaya", "Arjuna took up his bow. The conches sounded, and the sky shook.", "shot:low@arjuna light:morning conch cheer draw:arjuna"],
+			["sanjaya", "Arjuna took up his bow. The conches sounded, and the sky shook.", "shot:ride@arjuna ride:arjuna:krishna light:morning conch cheer draw:arjuna"],
 		],
 		"battles": [{
 			"hero": "arjuna", "foe": "bhishmacharya", "goal": "Hold your own against Bhishma until he turns away", "rule": "", "skill": 0.06, "hp": 0.62, "light": "morning",
@@ -158,10 +160,10 @@ const DAYS: Array[Dictionary] = [
 			["yudhishthira", "Yesterday he burned through us like fire through dry grass. If no one stops the grandfather, there will be no army left to lead.", "shot:medium@yudhishthira to:arjuna"],
 			["arjuna", "Take me to him, Krishna.", "shot:close@arjuna to:krishna"],
 			["krishna", "Then look well, Arjuna. That is the chariot with the palm-tree banner. No one has ever beaten the man who stands in it.", "shot:chariot@bhishmacharya"],
-			["@", "2.38"],
+			["@", "2.38", "shot:medium@krishna to:arjuna"],
 		],
 		"battles": [{
-			"hero": "arjuna", "foe": "bhishmacharya", "goal": "Drive Bhishma back", "rule": "", "skill": 0.16, "hp": 0.78, "light": "noon",
+			"hero": "arjuna", "foe": "bhishmacharya", "goal": "Drive Bhishma back", "rule": "", "skill": 0.11, "hp": 0.70, "light": "noon",
 			"cues": [[0.6, "BOTH ARMIES STOP TO WATCH", ""], [0.3, "BHISHMA CALLS THE WATERS", "varunastra"]],
 		}],
 		"after": [
@@ -197,7 +199,7 @@ const DAYS: Array[Dictionary] = [
 			["duryodhana", "All the elephants, against one man. Go!", "shot:low@duryodhana"],
 			["sanjaya", "Bhima jumped down from his chariot with his mace, O King, and walked among the elephants like Indra among the mountains. They fell, and those that did not fall ran, and trampled our own men.", "shot:walk@bhima go:bhima:1.4 quake strike:bhima:quake"],
 			["bhima", "Duryodhana! I have carried thirteen years of anger to this field. Come and take your share of it.", "shot:close@bhima"],
-			["@", "4.42"],
+			["@", "4.42", "shot:low@krishna to:bhima"],
 		],
 		"battles": [{
 			"hero": "bhima", "foe": "duryodhana", "goal": "Beat Duryodhana back with the mace", "rule": "", "skill": 0.16, "hp": 0.8, "light": "noon",
@@ -217,7 +219,7 @@ const DAYS: Array[Dictionary] = [
 			["ashwatthama", "Arjuna! My father always said that you were his best pupil. Let us find out whether he was right.", "shot:low@ashwatthama"],
 			["arjuna", "You are my teacher's son, and dear to him. I would rather not hurt you.", "shot:close@arjuna"],
 			["ashwatthama", "Then you will lose.", "shot:face@ashwatthama draw:ashwatthama"],
-			["@", "5.18"],
+			["@", "5.18", "shot:close@krishna to:arjuna"],
 		],
 		"battles": [{
 			"hero": "arjuna", "foe": "ashwatthama", "goal": "Defeat Ashwatthama, but spare him", "rule": "", "skill": 0.13, "hp": 0.74, "light": "noon",
@@ -236,10 +238,10 @@ const DAYS: Array[Dictionary] = [
 			["bhima", "Hold the horses here, charioteer. I will be back when I have finished.", "shot:medium@bhima"],
 			["sanjaya", "He went in on foot with his mace, and our army closed behind him. Dhrishtadyumna found his chariot empty, and wept, and followed the path of broken elephants to find him.", "shot:walk@dhrishtadyumna go:dhrishtadyumna:3.2 go:bhima:3.2 cheer"],
 			["duryodhana", "He is one man, on foot! Must I do everything myself?", "shot:low@duryodhana to:bhima"],
-			["@", "6.5", "shot:back@bhima"],
+			["@", "6.5", "shot:medium@krishna to:bhima bless:krishna"],
 		],
 		"battles": [{
-			"hero": "bhima", "foe": "duryodhana", "goal": "Defeat Duryodhana before the day ends", "rule": "sunset", "time": 210.0, "skill": 0.29, "hp": 0.9, "light": "dusk",
+			"hero": "bhima", "foe": "duryodhana", "goal": "Defeat Duryodhana before the day ends", "rule": "sunset", "time": 210.0, "skill": 0.24, "hp": 0.85, "light": "dusk",
 			"cues": [[0.4, "THE SUN TOUCHES THE HILLS", ""]],
 		}],
 		"after": [
@@ -260,7 +262,7 @@ const DAYS: Array[Dictionary] = [
 			["@", "7.7", "shot:sun@krishna to:arjuna bless:krishna"],
 		],
 		"battles": [{
-			"hero": "arjuna", "foe": "bhishmacharya", "goal": "Break through Bhishma's defence", "rule": "", "skill": 0.19, "hp": 1.0, "light": "noon",
+			"hero": "arjuna", "foe": "bhishmacharya", "goal": "Break through Bhishma's defence", "rule": "", "skill": 0.14, "hp": 0.85, "light": "noon",
 			"cues": [[0.66, "BHISHMA RAISES THE MOUNTAINS", "parvatastra"], [0.33, "BHISHMA CALLS THE FIRE", "agneyastra"]],
 		}],
 		"after": [
@@ -278,10 +280,10 @@ const DAYS: Array[Dictionary] = [
 			["arjuna", "Govinda, my son is dead, and I was not beside him. What have we won so far? What will any of us have won?", "shot:close@arjuna to:krishna kneel:arjuna"],
 			["@", "2.27", "shot:medium@krishna to:arjuna"],
 			["krishna", "Grieve tonight, Arjuna. Now Kripa is coming, and he will not wait.", "shot:over@krishna to:arjuna"],
-			["@", "8.7", "shot:low@arjuna to:krishna rise:arjuna"],
+			["@", "8.7", "shot:close@krishna to:arjuna bless:krishna rise:arjuna"],
 		],
 		"battles": [{
-			"hero": "arjuna", "foe": "kripacharya", "goal": "Defeat Kripa, first teacher of the princes", "rule": "", "skill": 0.20, "hp": 1.05, "light": "storm",
+			"hero": "arjuna", "foe": "kripacharya", "goal": "Defeat Kripa, first teacher of the princes", "rule": "", "skill": 0.12, "hp": 0.82, "light": "storm",
 			"cues": [[0.5, "\"I GAVE YOU YOUR FIRST BOW, ARJUNA\"", "garudastra"]],
 		}],
 		"after": [
@@ -300,7 +302,7 @@ const DAYS: Array[Dictionary] = [
 			["@", "9.31", "shot:face@krishna to:arjuna bless:krishna"],
 		],
 		"battles": [{
-			"hero": "arjuna", "foe": "dronacharya", "goal": "Defeat Drona, your teacher", "rule": "", "skill": 0.21, "hp": 1.05, "light": "storm",
+			"hero": "arjuna", "foe": "dronacharya", "goal": "Defeat Drona, your teacher", "rule": "", "skill": 0.16, "hp": 0.95, "light": "storm",
 			"foe_astras": ["parvatastra", "vayavyastra", "agneyastra", "varunastra", "vajrastra"],
 			"cues": [[0.6, "DRONA ANSWERS THE WIND WITH A MOUNTAIN", "parvatastra"], [0.3, "\"GOOD. AGAIN!\"", "vajrastra"]],
 		}],
@@ -319,10 +321,10 @@ const DAYS: Array[Dictionary] = [
 			["krishna", "He has told you how. He is waiting for you to do it.", "shot:over@krishna to:arjuna"],
 			["@", "2.22", "shot:medium@krishna to:arjuna bless:krishna"],
 			["sanjaya", "Bhishma saw Shikhandi, and laughed, and would not shoot. But against Arjuna he still raised his bow.", "shot:low@shikhandi to:bhishmacharya draw:bhishmacharya"],
-			["@", "10.34", "shot:sun@bhishmacharya"],
+			["@", "10.34", "shot:face@krishna to:arjuna"],
 		],
 		"battles": [{
-			"hero": "arjuna", "foe": "bhishmacharya", "goal": "Bring down Bhishma", "rule": "", "falls": true, "skill": 0.21, "hp": 1.10, "light": "dusk",
+			"hero": "arjuna", "foe": "bhishmacharya", "goal": "Bring down Bhishma", "rule": "", "falls": true, "skill": 0.15, "hp": 0.92, "light": "dusk",
 			"cues": [[0.75, "BHISHMA'S LAST STAND", "brahmastra"], [0.4, "SHIKHANDI RIDES FORWARD: BHISHMA LOWERS HIS BOW", "slow"], [0.15, "\"THESE ARE ARJUNA'S ARROWS, NOT SHIKHANDI'S\"", ""]],
 		}],
 		"after": [
@@ -343,14 +345,14 @@ const DAYS: Array[Dictionary] = [
 			["dronacharya", "I will do it, if you can keep Arjuna away from him.", "shot:close@dronacharya to:duryodhana"],
 			["sanjaya", "By afternoon Drona had cut his way to Yudhishthira's chariot, and our men were already shouting that the king was taken.", "shot:red cheer volley_red"],
 			["arjuna", "Faster, Madhava! Faster!", "shot:low@arjuna to:dronacharya draw:arjuna"],
-			["@", "11.33", "shot:sky volley"],
+			["@", "11.33", "shot:low@krishna to:arjuna raise:krishna volley"],
 		],
 		"battles": [{
-			"hero": "arjuna", "foe": "dronacharya", "goal": "Reach Drona and stop him before sunset", "rule": "sunset", "time": 180.0, "skill": 0.22, "hp": 1.0, "light": "dusk",
+			"hero": "arjuna", "foe": "dronacharya", "goal": "Reach Drona and stop him before sunset", "rule": "sunset", "time": 180.0, "skill": 0.15, "hp": 0.85, "light": "dusk",
 			"cues": [[0.5, "DRONA TURNS FROM YUDHISHTHIRA TO YOU", "agneyastra"]],
 		}],
 		"after": [
-			["sanjaya", "He came over a river of blood in his white-horsed chariot, and the air grew dark with his arrows. Drona drew the army back.", "shot:chariot@arjuna"],
+			["sanjaya", "He came over a river of blood in his white-horsed chariot, and the air grew dark with his arrows. Drona drew the army back.", "shot:ride@arjuna ride:arjuna:krishna draw:arjuna"],
 			["dronacharya", "I told you, Duryodhana. While Arjuna is there, not even the gods can take Yudhishthira.", "shot:medium@dronacharya to:duryodhana rise:dronacharya"],
 		],
 	},
@@ -363,10 +365,10 @@ const DAYS: Array[Dictionary] = [
 			["arjuna", "You swore only to drive my horses, Varshneya. Why did you take what was meant for me?", "shot:over@arjuna to:krishna"],
 			["krishna", "Because it was mine, long ago, and it would not have known you. Look ahead. He is here.", "shot:close@krishna to:arjuna"],
 			["karna", "Enough of kings and elephants. Arjuna! You have been looking for me since the day of the tournament.", "shot:low@karna to:arjuna light:dusk"],
-			["@", "12.15", "shot:sun@arjuna"],
+			["@", "12.15", "shot:close@krishna to:arjuna"],
 		],
 		"battles": [{
-			"hero": "arjuna", "foe": "karna", "goal": "Defeat Karna", "rule": "", "skill": 0.18, "hp": 1.0, "light": "dusk",
+			"hero": "arjuna", "foe": "karna", "goal": "Defeat Karna", "rule": "", "skill": 0.13, "hp": 0.83, "light": "dusk",
 			"foe_astras": ["agneyastra", "suryastra", "nagastra", "vajrastra", "bhargavastra"],
 			"cues": [[0.65, "KARNA SUMMONS THE FIRE", "agneyastra"], [0.3, "\"NOT YET, ARJUNA. BUT SOON.\"", "suryastra"]],
 		}],
@@ -385,13 +387,13 @@ const DAYS: Array[Dictionary] = [
 			["abhimanyu", "I heard my father tell the way in, before I was born. My mother fell asleep before he told the way out. But I will open it for you.", "shot:close@abhimanyu to:yudhishthira"],
 			["sanjaya", "He broke the wheel, O King, laughing. And Jayadratha closed it behind him. For one day, by Shiva's gift, he could hold back all the Pandavas but Arjuna.", "shot:low@jayadratha to:yudhishthira raise:jayadratha volley cheer"],
 			["sanjaya", "So the boy was alone.", "place:wheel shot:wheel_in@abhimanyu"],
-			["@", "13.27", "shot:wheel_top@abhimanyu"],
+			["@", "13.27", "place:field shot:medium@krishna to:arjuna"],
 		],
 		"battles": [{
-			"hero": "abhimanyu", "foe": "kripacharya", "goal": "You are Abhimanyu. Break into the wheel", "rule": "", "skill": 0.20, "hp": 0.75, "light": "noon",
+			"hero": "abhimanyu", "foe": "kripacharya", "goal": "You are Abhimanyu. Break into the wheel", "rule": "", "skill": 0.14, "hp": 0.68, "light": "noon",
 			"cues": [[0.5, "\"THIS IS ARJUNA'S SON!\"", ""]],
 		}, {
-			"hero": "abhimanyu", "foe": "karna", "goal": "You cannot win. Hold out as long as you can", "rule": "hold", "time": 75.0, "skill": 0.32, "hp": 1.5, "light": "dusk", "quiet": true, "win": "HE STOOD ALONE",
+			"hero": "abhimanyu", "foe": "karna", "goal": "You cannot win. Hold out as long as you can", "on_foot": ["abhimanyu"], "rule": "hold", "time": 75.0, "skill": 0.11, "hp": 1.50, "light": "dusk", "quiet": true, "win": "HE STOOD ALONE",
 			"lead": [
 				["sanjaya", "One by one he drove them back: Drona, Kripa, Karna, Ashwatthama, Duryodhana himself. He killed Lakshmana, Duryodhana's son.", "place:wheel shot:wheel_low@abhimanyu cast:abhimanyu:agneyastra"],
 				["karna", "Teacher, I am standing here only because it would be a shame to run. How do we stop this boy?", "shot:close@karna to:dronacharya"],
@@ -419,10 +421,10 @@ const DAYS: Array[Dictionary] = [
 			["@", "14.17", "shot:close@krishna to:arjuna light:noon"],
 		],
 		"battles": [{
-			"hero": "arjuna", "foe": "dronacharya", "goal": "Get past Drona. The sun will not wait", "rule": "sunset", "time": 120.0, "skill": 0.21, "hp": 0.6, "light": "noon",
+			"hero": "arjuna", "foe": "dronacharya", "goal": "Get past Drona. The sun will not wait", "rule": "sunset", "time": 120.0, "skill": 0.17, "hp": 0.60, "light": "noon",
 			"cues": [[0.4, "KRISHNA: \"GO ROUND HIM! WE HAVE NO TIME!\"", ""]],
 		}, {
-			"hero": "arjuna", "foe": "karna", "goal": "Beat Karna before the sun sets", "rule": "sunset", "time": 170.0, "skill": 0.22, "hp": 0.95, "light": "dusk",
+			"hero": "arjuna", "foe": "karna", "goal": "Beat Karna before the sun sets", "rule": "sunset", "time": 170.0, "skill": 0.13, "hp": 0.78, "light": "dusk",
 			"lead": [
 				["sanjaya", "At noon the horses could go no further. Arjuna struck the earth with an arrow and a lake sprang up, and Krishna washed and watered the horses in the middle of the battle, smiling.", "shot:chariot@arjuna light:noon"],
 				["sanjaya", "Vikarna fell to Bhima that afternoon, the only one of your sons who had spoken up for Draupadi in the hall. Bhima wept for him.", "shot:close@vikarna light:dusk"],
@@ -451,13 +453,13 @@ const DAYS: Array[Dictionary] = [
 			["bhima", "I have just killed an elephant. Its name was Ashwatthama.", "shot:medium@bhima to:krishna"],
 			["arjuna", "No, Govinda. I will have no part in this lie.", "shot:close@arjuna to:krishna"],
 			["dronacharya", "Then stand and fight me, best of my pupils. One last lesson.", "shot:low@dronacharya to:arjuna draw:dronacharya"],
-			["@", "15.5", "shot:sun@dronacharya"],
+			["@", "15.5", "shot:close@krishna to:arjuna bless:krishna"],
 		],
 		"battles": [{
-			"hero": "arjuna", "foe": "dronacharya", "goal": "Hold Drona, your teacher, one last time", "rule": "", "skill": 0.23, "hp": 1.00, "light": "morning",
+			"hero": "arjuna", "foe": "dronacharya", "goal": "Hold Drona, your teacher, one last time", "rule": "", "skill": 0.13, "hp": 0.80, "light": "morning",
 			"cues": [[0.7, "DRONA LOOSES THE WEAPON OF BRAHMA", "brahmastra"], [0.35, "\"I TAUGHT YOU WELL\"", "vajrastra"]],
 		}, {
-			"hero": "arjuna", "foe": "ashwatthama", "goal": "Withstand Ashwatthama's rage", "rule": "", "skill": 0.23, "hp": 0.90, "light": "storm",
+			"hero": "arjuna", "foe": "ashwatthama", "goal": "Withstand Ashwatthama's rage", "rule": "", "skill": 0.13, "hp": 0.72, "light": "storm",
 			"foe_astras": ["narayanastra", "agneyastra", "suryastra", "nagastra", "vajrastra"],
 			"lead": [
 				["dronacharya", "Yudhishthira, you have never told a lie. Is my son dead?", "shot:close@dronacharya to:yudhishthira light:morning"],
@@ -483,10 +485,10 @@ const DAYS: Array[Dictionary] = [
 			["karna", "I have waited for this all my life.", "shot:low@karna to:duryodhana cheer conch"],
 			["ashwatthama", "First he is mine. Arjuna, you stood there while they killed my father.", "shot:medium@ashwatthama to:arjuna"],
 			["arjuna", "I did. I will carry it always.", "shot:close@arjuna to:ashwatthama"],
-			["@", "16.21", "shot:sun@ashwatthama"],
+			["@", "16.21", "shot:low@krishna to:arjuna"],
 		],
 		"battles": [{
-			"hero": "arjuna", "foe": "ashwatthama", "goal": "Defeat Ashwatthama", "rule": "", "skill": 0.22, "hp": 1.00, "light": "noon",
+			"hero": "arjuna", "foe": "ashwatthama", "goal": "Defeat Ashwatthama", "rule": "", "skill": 0.10, "hp": 0.72, "light": "noon",
 			"foe_astras": ["agneyastra", "nagastra", "suryastra", "bhargavastra", "vajrastra"],
 			"cues": [[0.7, "ARROWS COME FROM EVERY SIDE", "bhargavastra"], [0.3, "ASHWATTHAMA WILL NOT YIELD", "agneyastra"]],
 		}],
@@ -507,10 +509,10 @@ const DAYS: Array[Dictionary] = [
 			["arjuna", "And if I die today, Madhusudana? What will you do?", "shot:over@arjuna to:krishna light:noon"],
 			["krishna", "The sun may fall from the sky, Arjuna, before Karna kills you. But be careful. I have never seen his equal.", "shot:close@krishna to:arjuna"],
 			["sanjaya", "Then the two white-horsed chariots came together, and both armies stood still, and the gods gathered in the sky to see.", "shot:two@arjuna to:karna light:dusk conch draw:arjuna draw:karna"],
-			["@", "17.20", "shot:sun@karna"],
+			["@", "17.20", "shot:medium@krishna to:arjuna"],
 		],
 		"battles": [{
-			"hero": "arjuna", "foe": "karna", "goal": "Defeat Karna", "rule": "", "falls": true, "skill": 0.22, "hp": 1.10, "light": "dusk",
+			"hero": "arjuna", "foe": "karna", "goal": "Defeat Karna", "drivers": {"karna": "shalya"}, "rule": "", "falls": true, "skill": 0.14, "hp": 0.90, "light": "dusk",
 			"foe_astras": ["nagastra", "bhargavastra", "suryastra", "agneyastra", "vajrastra"],
 			"cues": [[0.8, "THE SERPENT ARROW! KRISHNA PRESSES THE CHARIOT DOWN", "nagastra"], [0.5, "KARNA CALLS THE WEAPON OF PARASHURAMA", "bhargavastra"], [0.22, "THE EARTH SWALLOWS KARNA'S WHEEL", "slow"]],
 		}],
@@ -538,7 +540,7 @@ const DAYS: Array[Dictionary] = [
 			["@", "18.78", "shot:two@bhima to:duryodhana"],
 		],
 		"battles": [{
-			"hero": "bhima", "foe": "duryodhana", "goal": "Keep Bhima's vow: strike the thighs, and end the war", "rule": "", "falls": true, "skill": 0.33, "hp": 1.10, "light": "dusk",
+			"hero": "bhima", "foe": "duryodhana", "goal": "Keep Bhima's vow: strike the thighs, and end the war", "rule": "", "falls": true, "skill": 0.20, "hp": 0.88, "light": "dusk",
 			"cues": [[0.6, "BALARAMA WATCHES HIS TWO PUPILS", ""], [0.3, "KRISHNA SLAPS HIS THIGH. BHIMA SEES IT", ""]],
 		}],
 		"after": [
@@ -560,10 +562,10 @@ const DAYS: Array[Dictionary] = [
 			["draupadi", "My sons were asleep. They were only asleep. Bring me the jewel from his forehead, or I will not rise from this ground.", "shot:camp@arjuna"],
 			["ashwatthama", "My father taught me one word that needs no bow. A blade of grass will carry it. Let there be no Pandavas!", "shot:low@ashwatthama to:arjuna raise:ashwatthama thunder"],
 			["krishna", "The Brahmashirsha! Arjuna, the weapon Drona gave you! Now!", "shot:close@krishna to:arjuna raise:krishna"],
-			["@", "2.63", "shot:sun@arjuna draw:arjuna"],
+			["@", "2.63", "shot:face@krishna to:arjuna"],
 		],
 		"battles": [{
-			"hero": "arjuna", "foe": "ashwatthama", "goal": "End it. Stop Ashwatthama", "rule": "", "skill": 0.24, "hp": 1.10, "light": "night",
+			"hero": "arjuna", "foe": "ashwatthama", "goal": "End it. Stop Ashwatthama", "on_foot": ["ashwatthama"], "rule": "", "skill": 0.13, "hp": 0.80, "light": "night",
 			"foe_astras": ["brahmashirsha", "agneyastra", "nagastra", "bhargavastra", "suryastra"],
 			"cues": [[0.85, "\"LET THERE BE NO PANDAVAS!\"", "brahmashirsha"], [0.4, "THE SAGES STAND BETWEEN THE FIRES", "agneyastra"]],
 		}],

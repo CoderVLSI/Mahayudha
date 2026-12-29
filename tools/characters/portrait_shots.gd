@@ -3,7 +3,7 @@ extends SceneTree
 ## Render loop is off while waiting: needs --fixed-fps.
 ## xvfb-run godot4 --path godot --rendering-driver opengl3 --fixed-fps 60 --script <this file> -- <out dir> [hero ...]
 
-const RIM := {"arjuna": Color(0.45, 0.65, 1.0), "karna": Color(1.0, 0.5, 0.2), "bhishmacharya": Color(0.65, 0.85, 1.0), "dronacharya": Color(1.0, 0.65, 0.3), "kripacharya": Color(0.35, 1.0, 0.65), "bhima": Color(1.0, 0.72, 0.32), "duryodhana": Color(0.72, 0.5, 1.0)}
+const RIM := {"arjuna": Color(0.45, 0.65, 1.0), "karna": Color(1.0, 0.5, 0.2), "bhishmacharya": Color(0.65, 0.85, 1.0), "dronacharya": Color(1.0, 0.65, 0.3), "kripacharya": Color(0.35, 1.0, 0.65), "bhima": Color(1.0, 0.72, 0.32), "duryodhana": Color(0.72, 0.5, 1.0), "abhimanyu": Color(0.45, 0.65, 1.0)}
 
 func _init() -> void:
 	run()

@@ -73,6 +73,18 @@ func _build_ui() -> void:
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(col)
 
+	var version := Label.new()  # so that nobody has to guess which build is on the phone
+	version.name = "Version"
+	version.text = "VERSION " + str(ProjectSettings.get_setting("application/config/version", ""))
+	version.add_theme_font_size_override("font_size", 14)
+	version.add_theme_color_override("font_color", Color(1.0, 0.93, 0.80, 0.75))
+	version.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	version.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	version.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	version.offset_right = -28
+	version.offset_top = 16
+	_ui.add_child(version)
+
 	var title := Label.new()
 	title.text = "MAHAYUDHA"
 	title.add_theme_font_size_override("font_size", 78)

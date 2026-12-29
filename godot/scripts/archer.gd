@@ -24,6 +24,7 @@ const JUMP_SPEED: float = 8.4
 const DODGE_SPEED: float = 17.5
 const DODGE_DURATION: float = 0.28
 const DODGE_COOLDOWN: float = 1.35
+const CHARIOT_SPEED := 1.35  # horses against feet
 const RELOAD_TIME: float = 1.25
 const MAX_DRAW_TIME: float = 0.95
 const ARROW_GRAVITY: float = 7.0
@@ -46,6 +47,8 @@ var match_active: bool = false
 
 # Character combat stats
 var char_data: Dictionary = {}
+var mount: WarChariot = null  # the chariot he fights from; none, and he is on foot
+var floor_y := 0.0  # height of what he stands on
 var max_hp: float = 1000.0
 var hp: float = 1000.0
 var max_energy: float = 100.0
@@ -398,7 +401,10 @@ func _physics_process(delta: float) -> void:
 
 	if is_dead:
 		velocity = velocity.move_toward(Vector3.ZERO, 20.0 * delta)
+		if mount:
+			velocity = mount.steer(delta, global_position, Vector3.ZERO, 0.0)
 		move_and_slide()
+		_carry()
 		_update_procedural_animation(delta)
 		return
 
@@ -420,6 +426,7 @@ func _physics_process(delta: float) -> void:
 		if not is_grounded():
 			velocity.y -= GRAVITY * delta
 		move_and_slide()
+		_carry()
 		_update_procedural_animation(delta)
 		return
 
@@ -427,6 +434,8 @@ func _physics_process(delta: float) -> void:
 		velocity.x = knockback_vel.x
 		velocity.z = knockback_vel.z
 		knockback_vel = knockback_vel.move_toward(Vector3.ZERO, 16.0 * delta)
+		if mount:
+			_drive(delta, Vector3.ZERO, 0.0)
 		if not is_grounded():
 			velocity.y -= GRAVITY * delta
 		move_and_slide()
@@ -549,7 +558,9 @@ func _process_player_input(delta: float) -> void:
 		start_dodge(move_dir if move_dir.length_squared() > 0.01 else -global_transform.basis.z)
 
 	var eff_speed: float = move_speed * slow_factor * (0.68 if is_drawing else 1.0)
-	if is_dodging:
+	if mount:
+		_drive(delta, move_dir, move_speed * slow_factor * CHARIOT_SPEED * (0.88 if is_drawing else 1.0))
+	elif is_dodging:
 		velocity.x = dodge_dir.x * DODGE_SPEED
 		velocity.z = dodge_dir.z * DODGE_SPEED
 	else:
@@ -624,7 +635,7 @@ func _process_ai(delta: float) -> void:
 	var right_vec := Vector3(-dir_to_opp.z, 0.0, dir_to_opp.x)
 
 	if _ai_decision_timer <= 0.0:
-		_ai_decision_timer = randf_range(0.85, 1.9)
+		_ai_decision_timer = randf_range(0.85, 1.9) * (2.6 if mount else 1.0)  # horses are not turned on the spot
 		_ai_strafe_dir = -1.0 if randf() < 0.5 else 1.0
 		_ai_draw_target = randf_range(lerpf(0.6, 0.34, ai_skill), lerpf(1.15, 0.8, ai_skill))
 
@@ -649,7 +660,9 @@ func _process_ai(delta: float) -> void:
 		move_dir = (move_dir + dir_to_opp * 0.75).normalized()
 
 	var eff_speed: float = move_speed * slow_factor * (0.72 if is_drawing else 0.92)
-	if is_dodging:
+	if mount:
+		_drive(delta, move_dir, move_speed * slow_factor * CHARIOT_SPEED * 0.85)
+	elif is_dodging:
 		velocity.x = dodge_dir.x * DODGE_SPEED
 		velocity.z = dodge_dir.z * DODGE_SPEED
 	else:
@@ -716,8 +729,17 @@ func _clamp_to_arena() -> void:
 		flat = flat.normalized() * ARENA_RADIUS
 		global_position.x = flat.x
 		global_position.z = flat.y
-	if global_position.y < 0.0:
-		global_position.y = 0.0
+	if global_position.y < floor_y:
+		global_position.y = floor_y
+	if mount and is_instance_valid(opponent_node):
+		var apart := global_position - opponent_node.global_position
+		apart.y = 0.0
+		var room := 5.5 if opponent_node.get("mount") else 4.0
+		if apart.length() < room:
+			apart = apart.normalized() * room if apart.length() > 0.01 else Vector3(room, 0, 0)
+			global_position.x = opponent_node.global_position.x + apart.x
+			global_position.z = opponent_node.global_position.z + apart.z
+	_carry()
 	for c: WarChariot in get_tree().get_nodes_in_group("chariots"):
 		var gap := global_position - c.centre()
 		gap.y = 0.0
@@ -725,6 +747,36 @@ func _clamp_to_arena() -> void:
 			var out := c.centre() + gap.normalized() * WarChariot.RADIUS
 			global_position.x = out.x
 			global_position.z = out.z
+
+
+## Puts him on his chariot, facing the way `yaw` says.
+func board(c: WarChariot, charioteer: String, yaw: float) -> void:
+	mount = c
+	c.take(charioteer)
+	c.rotation.y = yaw
+	floor_y = c.deck
+	global_position.y = floor_y
+	if _footstep_particles:
+		_footstep_particles.visible = false
+	_carry()
+
+
+func _carry() -> void:
+	if mount:
+		mount.carry(global_position)
+
+
+func _drive(delta: float, want: Vector3, top: float) -> void:
+	if is_dodging:
+		var away := mount.global_transform.basis.z
+		mount.speed = maxf(mount.speed, top)
+		velocity.x = away.x * DODGE_SPEED
+		velocity.z = away.z * DODGE_SPEED
+		return
+	var v := mount.steer(delta, global_position, want, top, opponent_node.global_position if is_instance_valid(opponent_node) else Vector3.INF)
+	velocity.x = v.x + knockback_vel.x * 0.3
+	velocity.z = v.z + knockback_vel.z * 0.3
+	knockback_vel = knockback_vel.move_toward(Vector3.ZERO, 16.0 * delta)
 
 
 func get_draw_ratio() -> float:
@@ -813,8 +865,10 @@ func start_dodge(dir: Vector3) -> void:
 	dodge_timer = DODGE_DURATION
 	dodge_cooldown = DODGE_COOLDOWN
 	_dodge_roll_progress = 0.0
+	if mount:
+		dodge_dir = mount.spurt(dodge_dir)
 	var local_dir: Vector3 = global_transform.basis.inverse() * dodge_dir
-	if _rig:
+	if _rig and not mount:
 		_rig.dodge(local_dir)
 	_dodge_roll_local_axis = Vector3(local_dir.z, 0.0, -local_dir.x)
 	if _dodge_roll_local_axis.length_squared() < 0.01:
@@ -884,7 +938,7 @@ func clear_aim_point() -> void:
 ## The plain is flat at y = 0 and _clamp_to_arena holds heroes on it, so the
 ## physics floor flag flickers; standing on that plane counts as grounded.
 func is_grounded() -> bool:
-	return velocity.y <= 0.01 and (is_on_floor() or global_position.y <= 0.02)
+	return velocity.y <= 0.01 and (is_on_floor() or global_position.y <= floor_y + 0.02)
 
 
 func trigger_jump() -> void:
@@ -1455,6 +1509,8 @@ func _update_rig(delta: float, grounded: bool) -> void:
 	var look: Vector3 = -global_transform.basis.z
 	if is_instance_valid(opponent_node):
 		look = (opponent_node.global_position + Vector3(0, 1.55, 0)) - (global_position + Vector3(0, 1.65, 0))
+	if mount:
+		local_vel = Vector3.ZERO  # the horses run, not he
 	_rig.update_state(delta, local_vel, grounded or is_remote, drawing and not is_dead, ratio, _get_aim_direction(muzzle), look)
 	if _footstep_particles:
 		_footstep_particles.emitting = not is_dead and grounded and (is_dodging or flat.length() > move_speed * 0.35)

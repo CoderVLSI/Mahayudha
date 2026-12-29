@@ -11,6 +11,7 @@ config_version=5
 [application]
 
 config/name="Mahayudha"
+config/version="1.11.0"
 config/description="3D Mahabharata Kurukshetra archery battler with divine Astras, solo AI duels, and room-code multiplayer."
 run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
