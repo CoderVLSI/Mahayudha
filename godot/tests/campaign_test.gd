@@ -142,7 +142,7 @@ func words() -> void:
 				var who: String = bits[2] if bits[0] == "shot" and bits.size() > 2 else (bits[1] if ["draw", "loose", "kneel", "rise", "fall", "win", "go", "cast", "strike", "home", "leave", "to", "talk", "bless", "fold", "raise", "discus", "discus_end", "bed", "emerge", "stuck", "soul"].has(bits[0]) else "")
 				if not who.is_empty() and (not WarDays.NAMES.has(who) or not ResourceLoader.exists("res://assets/models/%s.glb" % who)):
 					wrong.append(w)
-				if bits[0] == "place" and not ["palace", "field", "wheel", "cosmos"].has(bits[1]):
+				if bits[0] == "place" and not ["palace", "field", "wheel", "cosmos", "tent"].has(bits[1]):
 					wrong.append(w)
 				if bits[0] == "music" and not ResourceLoader.exists("res://assets/audio/music/%s.ogg" % bits[1]):
 					wrong.append(w)
@@ -278,6 +278,15 @@ func story() -> void:
 					var k: HeroRig = s._actors["krishna"]["rig"]
 					if car.holder != k or k._state != "sit" or k.pose.reins < 0.9 or k.position.distance_to(car.transform * WarChariot.SEAT) > 0.4:
 						fault.append("line %d, Krishna does not hold the reins" % i)
+				if s._place == "tent":  # those who talk there stand before the table, and nobody bears a bow
+					if s._council.is_empty():
+						fault.append("line %d, nobody is in the tent" % i)
+					for id: String in s._council:
+						var g: HeroRig = s._actors[id]["rig"]
+						if g.position.distance_to(WarCamp.AT) > 8.0 or g.pose.nocked or g.bow and g.bow.visible:
+							fault.append("line %d, %s in the tent" % [i, id])
+				elif s._council.any(func(id: String) -> bool: return s._actors[id]["rig"].position.y > 100.0 and s._place == "field"):
+					fault.append("line %d, someone was left in the tent" % i)
 				if s._place == "field" and s._strife == "fight" and not s._melee.visible:
 					fault.append("line %d, nobody fights" % i)
 				if s._actors.has(by) and s._actors[by]["rig"].visible:

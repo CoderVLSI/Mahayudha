@@ -16,6 +16,7 @@ const LIGHTS := {
 	"night": {"sun": Color(0.52, 0.64, 1.0), "power": 0.95, "high": 36.0, "air": Color(0.34, 0.41, 0.66), "fill": 0.85, "fog": Color(0.05, 0.06, 0.12), "haze": 0.0075, "set": 0.0, "tone": Color(0.5, 0.5, 0.6), "night": 1.0},
 	"eclipse": {"sun": Color(0.62, 0.40, 0.42), "power": 0.50, "high": 14.0, "air": Color(0.30, 0.27, 0.40), "fill": 0.42, "fog": Color(0.16, 0.08, 0.10), "haze": 0.0085, "set": 0.6, "tone": Color(0.24, 0.17, 0.22), "night": 0.35},
 	"palace": {"sun": Color(1.0, 0.88, 0.72), "power": 0.70, "high": 32.0, "air": Color(0.56, 0.52, 0.52), "fill": 0.42, "fog": Color(0.30, 0.20, 0.14), "haze": 0.0, "set": 0.3, "tone": Color.WHITE, "night": 0.0},
+	"tent": {"sun": Color(0.52, 0.64, 1.0), "power": 0.95, "high": 21.0, "air": Color(0.46, 0.43, 0.56), "fill": 0.95, "fog": Color(0.05, 0.06, 0.12), "haze": 0.0060, "set": 0.0, "tone": Color(0.5, 0.5, 0.6), "night": 1.0},
 	"cosmos": {"sun": Color(1.0, 0.80, 0.52), "power": 0.45, "high": 24.0, "air": Color(0.44, 0.34, 0.62), "fill": 0.50, "fog": Color(0.10, 0.05, 0.12), "haze": 0.0, "set": 0.0, "tone": Color(0.4, 0.3, 0.5), "night": 1.0},
 }
 

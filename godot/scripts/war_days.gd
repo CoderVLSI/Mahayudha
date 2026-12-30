@@ -177,9 +177,9 @@ const DAYS: Array[Dictionary] = [
 		"title": "The Vow and the Discus", "book": "Bhishma Parva", "verse": "3.22", "gift": "sammohanastra",
 		"about": "Stung by Duryodhana's words, Bhishma fights as he never has. Arjuna still holds back, and Krishna, who swore not to fight, loses patience.",
 		"before": [
-			["duryodhana", "Grandfather, you love the Pandavas. If you will not fight them, tell me, and I will send for Karna.", "shot:medium@duryodhana"],
-			["bhishmacharya", "I have told you many times that they cannot be beaten. But today I will do what an old man can. Watch.", "shot:close@bhishmacharya"],
-			["sanjaya", "He was everywhere at once, O King. Wherever they looked, they saw Bhishma. And Arjuna's arrows were gentle, for he could not forget whose lap he had sat in.", "shot:sky volley_red cast:bhishmacharya:agneyastra"],
+			["duryodhana", "Grandfather, you love the Pandavas. If you will not fight them, tell me, and I will send for Karna.", "place:tent shot:medium@duryodhana to:bhishmacharya"],
+			["bhishmacharya", "I have told you many times that they cannot be beaten. But today I will do what an old man can. Watch.", "shot:close@bhishmacharya to:duryodhana"],
+			["sanjaya", "He was everywhere at once, O King. Wherever they looked, they saw Bhishma. And Arjuna's arrows were gentle, for he could not forget whose lap he had sat in.", "place:field shot:sky volley_red cast:bhishmacharya:agneyastra"],
 			["sanjaya", "Then Krishna leapt down from the chariot, the discus burning in his hand, and ran at Bhishma.", "shot:walk@krishna to:bhishmacharya discus:krishna raise:krishna go:krishna:4.6 thunder"],
 			["bhishmacharya", "Come, Lord of the world! To die by your hand would be an honour in all three worlds.", "shot:over@bhishmacharya to:krishna raise:krishna"],
 			["arjuna", "Krishna, stop! You swore you would not fight. Keep your word, and I will keep mine. I will hold nothing back.", "shot:close@arjuna to:krishna raise:krishna go:arjuna:1.6"],
@@ -269,7 +269,7 @@ const DAYS: Array[Dictionary] = [
 		}],
 		"after": [
 			["sanjaya", "On that day Drona killed Shankha, the third son of Virata, before his father's eyes.", "shot:close@virata light:dusk kneel:virata"],
-			["sanjaya", "At night, when the fighting was done, both camps lit lamps and listened to music, and for one hour no one spoke of war.", "shot:field light:night rise:bhishmacharya"],
+			["sanjaya", "At night, when the fighting was done, both camps lit lamps and listened to music, and for one hour no one spoke of war.", "place:tent shot:camp_wide light:night rise:bhishmacharya"],
 		],
 	},
 	{
@@ -297,9 +297,9 @@ const DAYS: Array[Dictionary] = [
 		"title": "The Wind and the Mountain", "book": "Bhishma Parva", "verse": "9.31", "gift": "",
 		"about": "Bhishma has sworn to win or die. Drona meets Arjuna, teacher against pupil, astra against astra.",
 		"before": [
-			["duryodhana", "Grandfather, eight days! Kill the Pandavas, or stand aside and let Karna do it.", "shot:two@duryodhana to:bhishmacharya"],
+			["duryodhana", "Grandfather, eight days! Kill the Pandavas, or stand aside and let Karna do it.", "place:tent light:night shot:council@duryodhana to:bhishmacharya"],
 			["bhishmacharya", "Your words are sharper than their arrows. Sleep well. Tomorrow I will fight a battle that men will speak of as long as the earth lasts.", "shot:close@bhishmacharya to:duryodhana"],
-			["dronacharya", "Come, Arjuna. Show your old teacher what you remember.", "shot:low@dronacharya to:arjuna draw:dronacharya"],
+			["dronacharya", "Come, Arjuna. Show your old teacher what you remember.", "place:field light:storm shot:low@dronacharya to:arjuna draw:dronacharya"],
 			["arjuna", "He put the bow into this hand, Madhava. Now I must lift it against him.", "shot:close@arjuna to:krishna"],
 			["@", "9.31", "shot:face@krishna to:arjuna bless:krishna"],
 		],
@@ -311,7 +311,7 @@ const DAYS: Array[Dictionary] = [
 		"after": [
 			["sanjaya", "But no one could stop Bhishma. Krishna ran at him a second time, with only a whip in his hand, and Arjuna held him back by the feet.", "shot:walk@krishna to:bhishmacharya go:krishna:3.0 raise:krishna"],
 			["arjuna", "Stop, Keshava! You swore not to fight. The burden is mine. I will bring him down.", "shot:over@arjuna to:krishna kneel:arjuna fold:arjuna home:krishna"],
-			["sanjaya", "That night the five brothers went unarmed to Bhishma's tent, and asked him how he could be killed.", "shot:field light:night rise:arjuna"],
+			["sanjaya", "That night the five brothers went unarmed to Bhishma's tent, and asked him how he could be killed.", "place:tent light:night shot:camp_wide@bhishmacharya rise:arjuna rise:yudhishthira"],
 			["bhishmacharya", "I will not raise my bow against Shikhandi, who was born a woman. Put Shikhandi before you, Arjuna, and shoot from behind. Do it soon. I am tired of this.", "shot:close@bhishmacharya to:arjuna"],
 		],
 	},
@@ -343,9 +343,9 @@ const DAYS: Array[Dictionary] = [
 		"about": "Karna enters the war. Drona leads the army, and promises Duryodhana to take Yudhishthira alive.",
 		"before": [
 			["karna", "While Bhishma led, I swore not to fight. Now he lies on arrows. Bring my chariot.", "shot:chariot@karna"],
-			["duryodhana", "Teacher, capture Yudhishthira for me, alive. One more game of dice, and they will go back to the forest.", "shot:over@duryodhana to:dronacharya"],
+			["duryodhana", "Teacher, capture Yudhishthira for me, alive. One more game of dice, and they will go back to the forest.", "place:tent shot:council@duryodhana to:dronacharya"],
 			["dronacharya", "I will do it, if you can keep Arjuna away from him.", "shot:close@dronacharya to:duryodhana"],
-			["sanjaya", "By afternoon Drona had cut his way to Yudhishthira's chariot, and our men were already shouting that the king was taken.", "shot:red cheer volley_red"],
+			["sanjaya", "By afternoon Drona had cut his way to Yudhishthira's chariot, and our men were already shouting that the king was taken.", "place:field shot:red cheer volley_red"],
 			["arjuna", "Faster, Madhava! Faster!", "shot:low@arjuna to:dronacharya draw:arjuna"],
 			["@", "11.33", "shot:low@krishna to:arjuna raise:krishna volley"],
 		],
@@ -376,8 +376,8 @@ const DAYS: Array[Dictionary] = [
 		}],
 		"after": [
 			["sanjaya", "Three of Karna's brothers fell beside him. The armies parted at sunset, covered in dust and blood.", "shot:close@karna to:arjuna"],
-			["duryodhana", "You promised me Yudhishthira, teacher. You break your promises.", "shot:over@duryodhana to:dronacharya light:night"],
-			["dronacharya", "Tomorrow I will make a formation that even the gods cannot break. And tomorrow one of their greatest will fall. Only keep Arjuna away.", "shot:face@dronacharya to:duryodhana"],
+			["duryodhana", "You promised me Yudhishthira, teacher. You break your promises.", "place:tent light:night shot:over@duryodhana to:dronacharya"],
+			["dronacharya", "Tomorrow I will make a formation that even the gods cannot break. And tomorrow one of their greatest will fall. Only keep Arjuna away.", "shot:table@dronacharya to:duryodhana"],
 		],
 	},
 	{

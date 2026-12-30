@@ -337,6 +337,9 @@ func _setup_battlefield_props() -> void:
 		if model_name == "coal_brazier":
 			AstraFX._flame(prop_node, Vector3(0, 0.98, 0), Vector2(0.75, 0.95), AstraFX.EMBER, AstraFX.FIRE, {"speed": 1.5, "density": 0.55})
 
+	props_root.add_child(WarCamp.behind(WarField.BLUE, true))
+	props_root.add_child(WarCamp.behind(-WarField.BLUE, false))
+
 	for h in [["war_horse_white", Vector3(-35.5, 0.0, 35.0), -140.0], ["war_horse_bay", Vector3(35.5, 0.0, -35.0), 40.0]]:
 		var horse := WarBeast.new().setup(h[0])
 		horse.position = h[1]

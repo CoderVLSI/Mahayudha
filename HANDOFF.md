@@ -38,7 +38,7 @@ The owner asked for the whole war, all 18 days, with cutscenes and the complete 
 - On 2026-12-29 the owner sent Krishna, Abhimanyu, Yudhishthira, Nakula and Sahadeva (`GLBs-1.zip`, not in the repo). `tools/characters/fit_story.py --pack <dir>` repaints lips and beards, clears skin and cloth that pierced the armour, thins them from 218-356k to 68-108k triangles and fits them to the game skeleton; then `story_clips.py` (run in Blender) gives the four unarmed ones calm clips and the gestures `talk`, `bless`, `raise`, `fold`. They have no textures: colour is in the vertices, metallic and roughness in UV (`HeroMaterials.PAINTED`).
 - On 2026-12-29 the owner put all ten packs on the GitHub release `Assets`. Every person in them is fitted (`fit_story.py`, then `story_clips.py`, or `mace_clips.py` for Bhima and Duryodhana) and acts in the story, except the packs' Ashwatthama, because the owner chose another model of him earlier. The packs' Vishvarupa has 13 more divine faces and the canopy of Shesha; only its head is used so far.
 - Krishna speaks the Gita verses on the field (`WarDays.verse_voice`); the discus is made in code (`WarField.discus`). Abhimanyu borrows Arjuna's bow and arrows (`HeroRig.LENDS`).
-- Bhima, Duryodhana and Bhima's mace (`tools/characters/bhima_gada.py`) are the owner's. Duryodhana came without a mace; his is made by `mace_standins.py`.
+- Bhima, Duryodhana and Bhima's mace (`tools/characters/bhima_gada.py`) are the owner's. Duryodhana's mace is from Codex's pack 14.
 - Voices: the ElevenLabs key is a network secret of the environment (host api.elevenlabs.io). `python3 tools/audio/story_voices.py` lists the lines still silent and their price; `--only "2.3|part of a line" --spend N` makes them. All story lines are voiced. `TONE` there makes Arjuna afraid before the Vishvarupa. The owner allowed 10,000 credits on the second account; the counter showed 9,414 spent at the end of 2026-12-29 (it started at 14,735), so make nothing more without asking. The counter lags by many minutes. One minute of music costs 800 or more, speech about 0.23 a character.
 - The opening of day 1 plays in the palace of Hastinapura: `scripts/palace.gd` (hall high above the field, directions `place:palace` / `place:field`, shots `hall`, `throne`, `sight`). `tools/world/make_palace.py` builds the hall in Blender and bakes its light, `finish_palace.py` cleans the picture. Dhritarashtra and Sanjaya are the owner's.
 
@@ -50,6 +50,16 @@ The owner's three complaints of 2026-12-29: Krishna without the reins, armies st
 - **Krishna drives.** In the story Arjuna's chariot is on the field whenever Arjuna or Krishna is (`_team` in `cutscene.gd`): Krishna sits on the driver's seat, Arjuna stands behind him; `afoot` takes them down. The straps are drawn each frame from the horses' bits to his palms (`war_chariot.gd` `holder`, `_draw_reins`). The stiff reins in the chariot models were taken out by `tools/world/free_reins.py`; run it again on any new chariot.
 - **Faces.** `tools/characters/make_faces.py` gave all 41 people jaw, lips, brows, lids and the inside of a mouth. It needs the models as they were at commit a971111 and refuses one that already has a jaw. `hero_face.gd` moves them (blinking, moods), `lips.gd` reads the lips for a voice from `assets/audio/lips.json`. **After making new voices run `tools/audio/lips.py`**, or that line has still lips; `campaign_test.gd` (`only=lips`) checks it. `mood:who:glad` in a direction sets a mood by hand.
 - **Packs 11 to 13** (`Mahayudha-11-13.zip`, the owner's) are fitted by `tools/world/fit_props.py`: elephant, horses, conch, discus, spear, trident, wheel, throne, camp gear. `war_gear.gd` puts them into hands and onto the field, `war_beast.gd` moves the animals. The directions that use them are at the top of `cutscene.gd`.
+
+### Codex's packs 14 and 15 (1.13.0)
+
+Codex publishes on branch `codex-assets` and the release `Assets`; packs 11 to 13 there are the same as the owner's zip. `tools/world/fit_props.py` fits 14 and 15 too.
+
+- **Eight astra arrows** `arrow_<astra>.glb`: on the string for astras that are drawn (`HeroRig._nock`), and in flight (`HeroRig.astra_arrow`, `IN_FLIGHT`).
+- **Duryodhana's mace** is now the pack's, with a longer shaft for two hands. It took the place of the stand-in.
+- **The camp**: `war_camp.gd` `build()` is a place of the story (`place:tent`, shots `council`, `table`, `camp_wide`; days 3, 7, 9, 11 and 12). `behind()` is the gate, towers and palisade behind each army (`camp_far.glb`). The burning camp of the last night has a blue gate and towers.
+- **Left out**: the pack's bows (Gandiva, Vijaya) and its mace for Bhima, because the owner chose their own before. Ask before swapping.
+- Lamps (OmniLight3D) light the heroes' double-sided materials unreliably in the Compatibility renderer. The tent is therefore lit by turning `sun_light`.
 
 ### Tests (all pass)
 
@@ -74,7 +84,7 @@ Balance on Normal, bot with a wandering aim that never picks up new astras: days
 
 ### Android APK
 
-- `scripts/build_android.sh --release` with the release keystore variables pointing at a debug key gives a fast build for testing. Version 1.12.0 (code 12) was built this way (`architectures/x86_64=false` for that build only).
+- `scripts/build_android.sh --release` with the release keystore variables pointing at a debug key gives a fast build for testing. Version 1.13.0 (code 13) was built this way (`architectures/x86_64=false` for that build only).
 - Cloud container without the Android SDK: `apt-get install apksigner adb zipalign`, then a folder with `platform-tools/adb` and `build-tools/34.0.0/apksigner` as links serves as `ANDROID_HOME` and as `android_sdk_path` in the editor settings.
 - The debug key is not in the repo, and each container makes its own. Android refuses an update signed with another key: uninstall the old game first.
 - To see what a phone will draw: unzip `assets/` from the APK and run it with `--display-driver x11 --rendering-driver opengl3_es` (needs `libegl1 libegl-mesa0 libgles2`). Desktop OpenGL cannot read the APK's ETC2 textures and shows them black or missing.

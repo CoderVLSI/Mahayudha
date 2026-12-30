@@ -923,11 +923,7 @@ static func dress(id: String, p: Node3D, lit := true) -> Node3D:
 				_spiral_trail(p, 6.0, 0.75, 1.6, k * TAU / 3.0, 0.07, PALE_GOLD, GOLD)
 			_specks(p, PALE_GOLD, 18, 0.10, Vector2(0.2, 1.0), {"once": false, "gravity": Vector3.ZERO, "life": 0.8})
 		"pashupatastra":
-			var t := WarGear.lit("trishula", c1)
-			p.add_child(t)
-			t.rotation.x = -PI * 0.5
-			t.scale = Vector3.ONE * 1.4
-			for k in 2:
+			for k in 2:  # round its trident arrow
 				_spiral_trail(p, 6.5, 0.55, 2.2, k * PI, 0.22, Color(1.0, 0.7, 0.95), c1 if k else c2, {"rag": 0.6, "density": 0.4})
 			trail(p, 5.0, 0.25, Color(1.0, 0.85, 1.0), c2)
 		"narayanastra":
@@ -935,8 +931,9 @@ static func dress(id: String, p: Node3D, lit := true) -> Node3D:
 			trail(p, 4.5, 0.20, PALE_GOLD, Color(0.20, 0.42, 1.0), {"gain": 1.5})
 		"vajrastra":
 			var v := _put(p, vajra(), _spirit(Color.WHITE, c2, 0.95, {"gain": 1.35}))
-			v.scale = Vector3.ONE * 1.35
-			v.create_tween().set_loops().tween_property(v, "rotation:x", -TAU, 0.32).from(0.0)
+			v.scale = Vector3.ONE * 0.95  # turns round the arrow's head
+			v.position.z = -0.35
+			v.create_tween().set_loops().tween_property(v, "rotation:z", -TAU, 0.32).from(0.0)
 			trail(p, 6.0, 0.30, Color.WHITE, c1, {"gain": 1.6})
 			_crackle(p, 4.0, 0.35, c1)
 			_disc(p, GLOW, Vector3.ZERO, 1.0, c2, c1, true, {"gain": 0.8})
@@ -1244,10 +1241,13 @@ static func warm_up(camera: Camera3D, astra_ids: Array) -> void:
 	_specks(n, Color(1, 1, 1, 0.01), 1, 0.002, Vector2.ZERO, {"mix": true})
 	_specks(n, Color(1, 1, 1, 0.01), 1, 0.002, Vector2.ZERO)
 	for id: String in astra_ids:
+		var shaft := HeroRig.astra_arrow(id)
+		if shaft:
+			n.add_child(_small(shaft))
 		match id:
 			"nagastra": serpent(); _serpent_coil(0.0); _serpent_coil(PI)
 			"garudastra": eagle(); eagle(false)
-			"pashupatastra": trident(); n.add_child(_small(WarGear.lit("trishula", GOLD)))
+			"pashupatastra": trident()
 			"vajrastra": vajra()
 			"bhargavastra": axe()
 			"vasavishakti": spear(); n.add_child(_small(WarGear.lit("shakti_spear", GOLD)))
@@ -1297,6 +1297,11 @@ static func _dummy(id: String, stage: Node3D, a: Vector3, b: Vector3, speed: flo
 	p.visible = wait <= 0.0
 	if str(ad.get("visual", "")) == "boulder":
 		_rock(p, Vector3.ZERO, 0.62)
+	else:
+		var shaft := HeroRig.astra_arrow(id)
+		if shaft:
+			shaft.scale = Vector3.ONE * HeroRig.IN_FLIGHT.get(id, 1.35)
+			p.add_child(shaft)
 	var ground := dress(id, p, false)
 	if ground:
 		ground.position = p.to_local(Vector3(a.x, 0, a.z))

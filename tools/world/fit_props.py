@@ -1,9 +1,11 @@
-"""Fit the owner's packs 11 to 13 (mounts, weapons, battlefield) for phones.
+"""Fit the owner's packs 11 to 15 (mounts, weapons, battlefield, astra arrows, command camp) for phones.
 
 python3 tools/world/fit_props.py <dir with the unzipped packs>
 Every model becomes one surface: colour in the vertices, metallic and roughness in UV, as fit_story.py does for people
 (HeroMaterials.painted()). Glowing coals keep a surface of their own, "embers". The mounts keep their skeletons, and herd.glb
-holds them standing still and light, for the ranks. Forward is -Z, metres.
+holds them standing still and light, for the ranks. Forward is -Z, metres. A run without pack 11 leaves herd.glb as it is.
+Pack 14: the eight astra arrows become arrow_<astra>.glb, laid out like the heroes' own arrows, and Duryodhana's mace mace_duryodhana.glb.
+Its bows and Bhima's mace are left out: the heroes keep the ones that the owner chose before.
 """
 import glob, os, sys
 import numpy as np
@@ -13,9 +15,25 @@ from fit_story import srgb, thin
 
 OUT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "godot", "assets", "models"))
 WANT = {"war_elephant": 24000, "war_horse_white": 11000, "war_horse_bay": 11000, "royal_chariot": 18000, "khanda": 4000, "shakti_spear": 3500, "trishula": 4000, "dhal": 5500, "sudarshana": 5000, "panchajanya": 3500,
-        "war_quiver": 2130, "ratha_wheel": 7000, "nagara": 5000, "archery_target": 4500, "stake_barricade": 4000, "coal_brazier": 5000, "armoury_stand": 7000, "lotus_throne": 9000}
+        "war_quiver": 2130, "ratha_wheel": 7000, "nagara": 5000, "archery_target": 4500, "stake_barricade": 4000, "coal_brazier": 5000, "armoury_stand": 7000, "lotus_throne": 9000,
+        **{a: 1500 for a in ("agneyastra", "varunastra", "nagastra", "vajrastra", "brahmastra", "pashupatastra", "indrastra", "narayanastra")}, "duryodhana_gada": 7000,
+        "camp_torana": 8000, "command_pavilion": 13000, "camp_watchtower": 4500, "camp_stockade": 1300, "camp_post": 900, "vyuha_table": 8000, "deepastambha": 5000, "campaign_chest": 2200, "water_station": 3500}
 FAR = {"war_elephant": 6500, "war_horse_white": 3000, "war_horse_bay": 3000, "stake_barricade": 1500, "nagara": 1600}
+AFAR = {"camp_torana": 2600, "camp_watchtower": 1300, "camp_stockade": 360}  # camp_far.glb: the camp behind the armies
 STATIC = {"royal_chariot": ("Wheel_L", "Wheel_R")}  # parts that turn stay on their pivots
+
+
+ARROWS = [a for a in WANT if a.endswith("astra")]
+BLUE = ("camp_torana", "camp_watchtower")  # the Pandavas' camp has the same gate and towers in blue
+RED = ("Madder silk", "Crimson brocade", "Rose", "Garnet", "Sindoor", "Lac")
+
+
+def as_arrow(P): return P * 1.2 + [0, 0, .54]  # nock at z = +0.54, tip at -0.54
+
+
+def as_mace(P):
+    """The shaft made longer, for two hands, as mace_clips.py holds it; the head where the old one was."""
+    P = P.copy(); y = P[:, 1]; P[:, 1] = np.where(y < .40, .40 + (y - .40) * 1.5, y); return P * 1.08 + [0, .08, 0]
 
 
 def quat(q): x, y, z, w = q; return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
@@ -104,9 +122,15 @@ def mesh(w, name, prims, extra=None):
     w.j["meshes"].append({"name": name, "primitives": prims}); w.j["nodes"].append({"name": name, "mesh": len(w.j["meshes"]) - 1, **(extra or {})}); w.j["scenes"][0]["nodes"].append(len(w.j["nodes"]) - 1)
 
 
-herd = start()
+herd = start(); camp = start()
 for path in sorted(glob.glob(f"{sys.argv[1]}/*/godot/assets/models/*.glb")):
-    who = os.path.basename(path)[:-4]; j, B, parts, at = read(path); w = start(); total = sum(len(p[5]) for p in parts); done = 0
+    who = os.path.basename(path)[:-4]; 
+    if who not in WANT: print(f"{who:17s} left out"); continue
+    j, B, parts, at = read(path); w = start(); total = sum(len(p[5]) for p in parts); done = 0
+    if who in ARROWS:
+        for p in parts: p[1] = as_arrow(p[1])
+    if who == "duryodhana_gada":
+        for p in parts: p[1] = as_mace(p[1])
     groups = {}
     for p in parts: groups.setdefault(p[0] if p[0] in STATIC.get(who, ()) else who, []).append(p)
     skin = next((n["skin"] for n in j["nodes"] if "skin" in n), None)
@@ -130,8 +154,17 @@ for path in sorted(glob.glob(f"{sys.argv[1]}/*/godot/assets/models/*.glb")):
             w.j["nodes"].append(m)
             if root: w.j["scenes"][0]["nodes"].append(where[node[s]])
         w.j["skins"] = [{"joints": list(range(base, base + len(order))), "inverseBindMatrices": w.add(np.array([inv[s] for s in order], np.float32).reshape(-1, 16), "MAT4")}]; w.j["nodes"][0]["skin"] = 0
-    f = f"{OUT}/{who}.glb"; w.save(f); print(f"{who:17s} {total:6d} -> {done:5d} triangles, {os.path.getsize(path) // 1024} -> {os.path.getsize(f) // 1024} KB")
+    name = f"arrow_{who}" if who in ARROWS else "mace_duryodhana" if who == "duryodhana_gada" else who
+    if who == "duryodhana_gada": w.j["nodes"].append({"name": "HeadCentre", "translation": as_mace(np.array([[0, .625, 0.]]))[0].tolist()}); w.j["scenes"][0]["nodes"].append(len(w.j["nodes"]) - 1)
+    f = f"{OUT}/{name}.glb"; w.save(f); print(f"{who:17s} {total:6d} -> {done:5d} triangles, {os.path.getsize(path) // 1024} -> {os.path.getsize(f) // 1024} KB")
+    if who in AFAR: a, n = write(camp, parts, who, AFAR[who]); mesh(camp, who, [a]); print("   far:", n)
+    if who in BLUE:
+        w = start()
+        for p in parts:
+            if p[9] in RED: p[3] = p[3][:, [2, 1, 0]] * [.55, .9, 1.0]
+        a, n = write(w, parts, who, WANT[who]); mesh(w, who, [a]); w.save(f"{OUT}/{who}_blue.glb"); a, n = write(camp, parts, who, AFAR[who]); mesh(camp, who + "_blue", [a])
     if who in FAR:
         for p in parts: p[6] = p[7] = None
         a, n = write(herd, parts, who, FAR[who], True); mesh(herd, who, [a]); print("   far:", n)
-herd.save(f"{OUT}/herd.glb")
+if herd.j["meshes"]: herd.save(f"{OUT}/herd.glb")
+if camp.j["meshes"]: camp.save(f"{OUT}/camp_far.glb")

@@ -318,6 +318,13 @@ func astras() -> void:
 			good = false
 		ok(good, "astra " + id, "%d dmg %s" % [h - o.hp, got.keys()])
 		ok(ResourceLoader.exists(d["icon_path"]), "icon exists: " + id)
+	var own := 0
+	for id in gs.ASTRAS:
+		var shaft := HeroRig.astra_arrow(id)
+		own += int(shaft != null)
+		if shaft:
+			shaft.free()
+	ok(own == 8, "eight astras have an arrow of their own", own)
 	ok(p.equipped_astras.size() == 5, "five astra slots")
 	var poses := {}
 	for id in gs.ASTRA_ORDER:

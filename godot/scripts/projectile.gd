@@ -73,7 +73,7 @@ func _ready() -> void:
 
 
 ## Astras with a body of their own fly without the arrow.
-const BODIES := ["nagastra", "pashupatastra", "narayanastra", "vajrastra", "garudastra", "suryastra", "sammohanastra", "vasavishakti", "brahmashirsha"]
+const BODIES := ["garudastra", "suryastra", "sammohanastra", "vasavishakti", "brahmashirsha"]
 
 
 func _build_visuals() -> void:
@@ -83,11 +83,12 @@ func _build_visuals() -> void:
 		rock.scale = Vector3.ONE * 0.62
 		add_child(rock)
 	elif astra_id not in BODIES:
-		var inst := HeroRig.arrow_model(hero)  # tip points -Z
+		var own := HeroRig.astra_arrow(astra_id) if not astra_id.is_empty() else null
+		var inst := own if own else HeroRig.arrow_model(hero)  # tip points -Z
 		if inst:
 			inst.name = "ArrowModel"
 			if not astra_id.is_empty():
-				inst.scale = Vector3.ONE * 1.35
+				inst.scale = Vector3.ONE * HeroRig.IN_FLIGHT.get(astra_id, 1.35)
 			add_child(inst)
 	if astra_id.is_empty():
 		AstraFX.trail(self, 3.0, 0.055, secondary_color, visual_color, {"gain": 1.1, "rag": 0.3})

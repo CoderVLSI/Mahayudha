@@ -15,6 +15,7 @@ extends "res://scripts/arena.gd"
 ##   to:x          who the line, or the person in the picture, is turned to
 ##   talk:x  bless:x  raise:x  fold:x            what the hands of someone unarmed do; a speaker talks anyway
 ##   place:wheel   Abhimanyu in the middle of Drona's wheel, the men of the other side round him (wheel_top, wheel_in, wheel_low)
+##   place:tent    in Drona's and Bhishma's camp: those the lines there name, unarmed, at the war table (shots council, table, camp_wide)
 ##   bed:x  pillow  lake  emerge:x  stuck:x  soul:x  camp  fires  fires_end      the great moments, see war_props.gd
 ##   music:name    another tune from assets/audio/music
 ##   discus:x  discus_end:x                  the Sudarshana in the right hand
@@ -60,6 +61,9 @@ var _wides := 0
 var _named_now := []  # those whom the present line names
 var _frozen := {}  # where the actors stood when the shot began
 var _shake := 0.0
+var _tent: Node3D = null
+var _sun_yaw := 0.0  # over the field
+var _council := []  # who is in the tent
 var _fill: OmniLight3D  # what a film crew holds up beside the lens
 var _discs := {}
 var _mounts := {}  # id -> WarBeast
@@ -399,6 +403,8 @@ func _paths() -> Array:
 func _here(id: String) -> bool:
 	if _actors[id].has("left") or WarDays.PASSING.has(id) and not _named_now.has(id):
 		return false
+	if _place == "tent":
+		return _council.has(id)
 	if _place == "wheel":
 		return id == "abhimanyu" or _actors[id]["red"] and not WarDays.PALACE.has(id)
 	return id == "arjuna" if _place == "cosmos" else WarDays.PALACE.has(id) == (_place == "palace")
@@ -445,8 +451,10 @@ func _go_to(place: String) -> void:
 		_audio.play_music("palace" if place == "palace" else "story")
 	if (place == "wheel") != (was == "wheel"):
 		_into_the_wheel(place == "wheel")
-	sun_light.shadow_enabled = not inside or place == "wheel"
-	WarField.light(self, place if inside and place != "wheel" else _light)
+	if (place == "tent") != (was == "tent"):
+		_into_the_tent(place == "tent")
+	sun_light.shadow_enabled = not inside or place in ["wheel", "tent"]
+	WarField.light(self, _hour())
 	if (place == "cosmos") != (was == "cosmos"):
 		_through_the_light(place == "cosmos")
 		return
@@ -456,6 +464,61 @@ func _go_to(place: String) -> void:
 		return
 	_black.color.a = 1.0
 	create_tween().tween_property(_black, "color:a", 0.0, 1.1)
+
+
+## The light where the scene is now.
+func _hour() -> String:
+	if _place == "tent":
+		return "tent" if _light == "night" else _light
+	return _light if _place in ["field", "wheel"] else _place
+
+
+## Those who speak there, or are named, stand before the war table without their bows.
+func _into_the_tent(there: bool) -> void:
+	if _tent == null:
+		_tent = WarCamp.build()
+		add_child(_tent)
+	_tent.visible = there
+	if there:  # the light falls in through the open front, on both sides of the table
+		_sun_yaw = sun_light.rotation.y
+	sun_light.rotation.y = PI if there else _sun_yaw
+	if not there:
+		for id: String in _council:
+			var a: Dictionary = _actors[id]
+			var rig: HeroRig = a["rig"]
+			rig.position = a["before"][0]
+			a["goal"] = rig.position
+			a["face"] = a["before"][1]
+			if rig.bow:
+				rig.bow.visible = true
+				rig.laid_down = a["before"][2]
+			rig.visible = _here(id)
+		return
+	_council.clear()
+	for k in range(at, lines.size()):
+		var l: Array = lines[k]
+		var words: String = l[2] if l.size() > 2 else ""
+		if k > at and "place:" in words:
+			break
+		var named: Array = [voice_of(l)]
+		for w in words.split(" ", false):
+			named.append_array(w.replace("@", ":").split(":").slice(1))
+		for id: String in named:
+			if _actors.has(id) and not WarDays.PALACE.has(id) and not _council.has(id):
+				_council.append(id)
+	for id: String in _council:
+		var a: Dictionary = _actors[id]
+		var rig: HeroRig = a["rig"]
+		a["before"] = [rig.position, a["face"], rig.laid_down]
+		rig.position = WarCamp.AT + WarCamp.SPOTS[mini(_council.find(id), WarCamp.SPOTS.size() - 1)]
+		a["goal"] = rig.position
+		a["face"] = WarCamp.AT + Vector3(0, 0, 4.2)
+		if rig.bow:
+			rig.bow.visible = false
+			rig.laid_down = true
+		a["draw"] = -1.0
+		a.erase("busy")
+		rig.visible = true
 
 
 func _into_the_wheel(there: bool) -> void:
@@ -779,6 +842,9 @@ func _direct(l: Array) -> void:
 		_get_on(false)
 	var who := model_of(voice_of(l))
 	for w: String in (l[2] if l.size() > 2 else "").split(" ", false):
+		if w.begins_with("light:") and "place:" in words:  # another place and another hour: no dawn to be seen
+			_light = w.trim_prefix("light:")
+	for w: String in (l[2] if l.size() > 2 else "").split(" ", false):
 		if w.begins_with("place:"):
 			_go_to(w.trim_prefix("place:"))
 	if not _actors.has(who) or not _here(who):
@@ -929,9 +995,11 @@ func _do(d: PackedStringArray) -> void:
 			_shake = 1.0
 			_audio.play_sfx("astra_parvatastra", 0.8, -4.0)
 		"light":
-			var from := _light
+			if _light == d[1]:
+				return
+			var from := _hour()
 			_light = d[1]
-			create_tween().tween_method(func(t: float) -> void: WarField.light(self, from, _light, t), 0.0, 1.0, 2.2)
+			create_tween().tween_method(func(t: float) -> void: WarField.light(self, from, _hour(), t), 0.0, 1.0, 2.2)
 		"music":
 			_audio.play_music(d[1])
 		"lake":
@@ -1334,6 +1402,8 @@ func _frame() -> Array:
 			r = -r
 		if shot in ["low", "sun", "dark"] or shot == "over" and _aboard(other):
 			shot = "medium" if shot == "low" else "close"
+	if _place == "tent" and shot in ["medium", "low"]:  # the posts of the pavilion stand further out
+		shot = "close"
 	match shot:
 		"face":
 			return [s + f * (1.25 - 0.012 * t) + r * 0.32 + up * (h + 0.02), s + r * -0.06 + up * (h - 0.07), 32.0]
@@ -1439,6 +1509,12 @@ func _frame() -> Array:
 			return [WarField.ALONG * (-13.0 + 0.15 * t) + up * 1.6, WarField.ALONG * 9.0 + up * 6.2, 62.0]
 		"camp":
 			return [WarField.BLUE * (-3.0 + 0.12 * t) + WarField.ALONG * -4.0 + up * 2.2, WarField.BLUE * 20.0 + up * 3.0, 52.0]
+		"council":  # up the way from the gate to the open pavilion
+			return [WarCamp.AT + Vector3(0.7 - 0.05 * t, 1.75, -6.2 + 0.38 * t), WarCamp.AT + Vector3(0, 1.95, 5.0), 44.0]
+		"camp_wide":  # over the palisade, down on the lamps
+			return [WarCamp.AT + Vector3(8.0 - 0.30 * t, 7.6 - 0.10 * t, -20.0 + 0.28 * t), WarCamp.AT + Vector3(-0.8, 2.0, 0.5), 46.0]
+		"table":  # the formation, laid out on the map
+			return [WarCamp.TABLE + Vector3(0.75 - 0.06 * t, 1.95, -1.55 + 0.03 * t), WarCamp.TABLE + Vector3(0.0, 0.80, 0.02), 40.0]
 		"wheel_stuck":
 			return [s + f * 3.4 + r * 1.9 + up * 0.8, s + up * 1.0 - f * 0.6, 44.0]
 		"dark":
@@ -1454,7 +1530,8 @@ func _shoot(delta: float) -> void:
 	camera.fov = v[2]
 	var close_up: bool = _shot in ["face", "close", "over", "low", "medium", "walk", "two", "form_arjuna", "form_fear"]
 	_fill.position = v[0].lerp(v[1], 0.25) + (v[1] - v[0]).normalized().cross(Vector3.UP) * 0.8 * _side + Vector3(0, 0.5, 0)
-	_fill.light_energy = lerpf(_fill.light_energy, (0.55 if _light in ["night", "storm"] else 0.95) if close_up else 0.0, 1.0 if _shot_t < 0.06 else 0.1)
+	var lamp := 0.55 if _light in ["night", "storm"] and _place != "tent" else 0.95
+	_fill.light_energy = lerpf(_fill.light_energy, lamp if close_up else 0.0, 1.0 if _shot_t < 0.06 else 0.1)
 	# The black bars leave the picture 40 of 720 lines higher than the screen's middle.
 	var low := (v[0] as Vector3).distance_to(v[1]) * tan(deg_to_rad(v[2] * 0.5)) * 0.111
 	camera.look_at_from_position(v[0] + sway, v[1] + sway * 0.5 - Vector3(0, low, 0))

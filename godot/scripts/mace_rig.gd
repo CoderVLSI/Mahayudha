@@ -51,6 +51,9 @@ func _attach_mace(hero: String) -> void:
 	if not ResourceLoader.exists(path):
 		return
 	mace = (load(path) as PackedScene).instantiate()
+	for m: MeshInstance3D in mace.find_children("*", "MeshInstance3D", true, false):
+		if m.mesh.surface_get_material(0).resource_name == "painted":
+			m.set_surface_override_material(0, WarGear.paint())
 	var centre := mace.find_child("HeadCentre", true, false) as Node3D
 	if centre:
 		head_height = centre.position.y

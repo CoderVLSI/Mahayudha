@@ -1,12 +1,13 @@
 class_name WarGear
 extends RefCounted
-## The owner's packs 11 to 13: elephants, horses, a royal chariot, hand weapons and the things of a war camp.
+## The owner's packs 11 to 15: elephants, horses, a royal chariot, hand weapons, the things of a war camp and the arrows of the astras.
 ## tools/world/fit_props.py paints them into their vertices; forward is -Z.
 
 const PROPS := ["royal_chariot", "armoury_stand", "war_quiver", "coal_brazier", "archery_target", "nagara", "lotus_throne", "stake_barricade", "ratha_wheel"]
 
 static var _paint: StandardMaterial3D = null
 static var _coals: StandardMaterial3D = null
+static var _lit := {}
 
 
 ## The material of anything whose colours are in its vertices.
@@ -36,10 +37,14 @@ static func prop(model: String) -> Node3D:
 ## The same with a glow of its own, for weapons in flight.
 static func lit(model: String, glow: Color, energy := 0.35) -> Node3D:
 	var n := prop(model)
-	var m := paint().duplicate() as StandardMaterial3D
-	m.emission_enabled = true
-	m.emission = glow
-	m.emission_energy_multiplier = energy
+	var key := "%s %.2f" % [glow.to_html(), energy]  # one for a whole rain of arrows
+	if not _lit.has(key):
+		var made := paint().duplicate() as StandardMaterial3D
+		made.emission_enabled = true
+		made.emission = glow
+		made.emission_energy_multiplier = energy
+		_lit[key] = made
+	var m: StandardMaterial3D = _lit[key]
 	for i: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
 		i.set_surface_override_material(0, m)
 		i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

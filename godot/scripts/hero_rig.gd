@@ -20,6 +20,7 @@ var tree: AnimationTree = null
 var pose: HeroPoseModifier = null
 var materials: Dictionary = {}
 var arrow: Node3D = null
+var _astra_arrow: Node3D = null
 var bow: HeroBow = null
 
 var _move := Vector2.ZERO
@@ -92,6 +93,33 @@ func setup(hero: String) -> bool:
 		add_child(arrow)
 		pose.arrow = arrow
 	return true
+
+
+const IN_FLIGHT := {"pashupatastra": 1.9}  # how much larger an astra flies than it lay on the string, if not 1.35
+
+
+## The arrow of an astra, glowing a little in its colour, or null for those that have none.
+static func astra_arrow(id: String) -> Node3D:
+	if not ResourceLoader.exists("res://assets/models/arrow_%s.glb" % id):
+		return null
+	return WarGear.lit("arrow_" + id, VFXSpawner.get_astra_palette(id)["primary"], 0.22)
+
+
+## For an astra that is drawn on the string, its own arrow lies there.
+func _nock(id: String) -> void:
+	if _astra_arrow:
+		_astra_arrow.queue_free()
+		_astra_arrow = null
+		pose.arrow = arrow
+	if arrow == null or id.is_empty() or not AstraGestures.ALL[id].get("draw", false):
+		return
+	_astra_arrow = astra_arrow(id)
+	if _astra_arrow:
+		arrow.visible = false
+		_astra_arrow.visible = false
+		_astra_arrow.top_level = true
+		add_child(_astra_arrow)
+		pose.arrow = _astra_arrow
 
 
 ## A hero's own arrow: tip along -Z, nock at z = +0.54.
@@ -213,6 +241,7 @@ func gesture(id: String) -> void:
 	stop("reload")
 	_reload_left = 0.0
 	pose.gesture = id
+	_nock(id)
 	pose.gesture_time = 0.0
 	_gesture_hold = 1.0
 
@@ -235,6 +264,7 @@ func _run_gesture(delta: float, drawing: bool) -> void:
 	if t >= ends or _gesture_hold <= 0.0:
 		pose.gesture = ""
 		pose.gesture_weight = 0.0
+		_nock("")
 
 
 func stop(shot: String) -> void:

@@ -81,6 +81,16 @@ static func burning_camp() -> Node3D:
 			var f := AstraFX._flame(root, p + Vector3(rng.randf_range(-1.8, 1.8), rng.randf_range(-0.1, 1.6), rng.randf_range(-1.8, 1.8)), Vector2(2.2, 3.8) * rng.randf_range(0.7, 1.25), AstraFX.EMBER, AstraFX.FIRE, {"smoky": 0.35, "speed": rng.randf_range(1.2, 1.8), "density": 0.6})
 			f.extra_cull_margin = 8.0
 		AstraFX._disc(root, AstraFX.GLOW, p + Vector3(0, 2.0, 0), 6.5, Color(1.0, 0.62, 0.26), Color(1.0, 0.25, 0.04), true, {"fade": 0.35})
+	# The gate behind them, and two towers that burn like torches.
+	for g: Array in [["camp_torana_blue", 29.0, 0.0], ["camp_watchtower_blue", 22.0, -9.0], ["camp_watchtower_blue", 23.0, 9.5]]:
+		var n := WarGear.prop(g[0])
+		root.add_child(n)
+		n.position = WarField.BLUE * float(g[1]) + WarField.ALONG * float(g[2])
+		n.rotation.y = atan2(WarField.BLUE.x, WarField.BLUE.z)
+		if g[2] != 0.0:
+			for y: float in [4.6, 7.4]:
+				var f := AstraFX._flame(root, n.position + Vector3(0, y, 0), Vector2(3.4, 4.6), AstraFX.EMBER, AstraFX.FIRE, {"smoky": 0.35, "speed": 1.5, "density": 0.6})
+				f.extra_cull_margin = 8.0
 	for x in [-6.0, 6.0]:
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.50, 0.20)
