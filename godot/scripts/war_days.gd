@@ -264,7 +264,7 @@ const DAYS: Array[Dictionary] = [
 			["@", "7.7", "shot:sun@krishna to:arjuna bless:krishna"],
 		],
 		"battles": [{
-			"hero": "arjuna", "foe": "bhishmacharya", "goal": "Break through Bhishma's defence", "rule": "", "skill": 0.14, "hp": 0.85, "light": "noon",
+			"hero": "arjuna", "foe": "bhishmacharya", "goal": "Break through Bhishma's defence", "rule": "", "skill": 0.12, "hp": 0.78, "light": "noon",
 			"cues": [[0.66, "BHISHMA RAISES THE MOUNTAINS", "parvatastra"], [0.33, "BHISHMA CALLS THE FIRE", "agneyastra"]],
 		}],
 		"after": [
@@ -350,7 +350,7 @@ const DAYS: Array[Dictionary] = [
 			["@", "11.33", "shot:low@krishna to:arjuna raise:krishna volley"],
 		],
 		"battles": [{
-			"hero": "arjuna", "foe": "dronacharya", "goal": "Reach Drona and stop him before sunset", "rule": "sunset", "time": 180.0, "skill": 0.15, "hp": 0.85, "light": "dusk",
+			"hero": "arjuna", "foe": "dronacharya", "goal": "Reach Drona and stop him before sunset", "rule": "sunset", "time": 180.0, "skill": 0.12, "hp": 0.78, "light": "dusk",
 			"cues": [[0.5, "DRONA TURNS FROM YUDHISHTHIRA TO YOU", "agneyastra"]],
 		}],
 		"after": [
@@ -392,7 +392,7 @@ const DAYS: Array[Dictionary] = [
 			["@", "13.27", "place:field shot:medium@krishna to:arjuna"],
 		],
 		"battles": [{
-			"hero": "abhimanyu", "foe": "kripacharya", "goal": "You are Abhimanyu. Break into the wheel", "rule": "", "skill": 0.14, "hp": 0.68, "light": "noon",
+			"hero": "abhimanyu", "foe": "kripacharya", "goal": "You are Abhimanyu. Break into the wheel", "rule": "", "skill": 0.11, "hp": 0.60, "light": "noon",
 			"cues": [[0.5, "\"THIS IS ARJUNA'S SON!\"", ""]],
 		}, {
 			"hero": "abhimanyu", "foe": "karna", "goal": "You cannot win. Hold out as long as you can", "on_foot": ["abhimanyu"], "rule": "hold", "time": 75.0, "skill": 0.11, "hp": 1.50, "light": "dusk", "quiet": true, "win": "HE STOOD ALONE",
@@ -514,7 +514,7 @@ const DAYS: Array[Dictionary] = [
 			["@", "17.20", "shot:medium@krishna to:arjuna war:charge"],
 		],
 		"battles": [{
-			"hero": "arjuna", "foe": "karna", "goal": "Defeat Karna", "drivers": {"karna": "shalya"}, "rule": "", "falls": true, "skill": 0.14, "hp": 0.90, "light": "dusk",
+			"hero": "arjuna", "foe": "karna", "goal": "Defeat Karna", "drivers": {"karna": "shalya"}, "rule": "", "falls": true, "skill": 0.12, "hp": 0.82, "light": "dusk",
 			"foe_astras": ["nagastra", "bhargavastra", "suryastra", "agneyastra", "vajrastra"],
 			"cues": [[0.8, "THE SERPENT ARROW! KRISHNA PRESSES THE CHARIOT DOWN", "nagastra"], [0.5, "KARNA CALLS THE WEAPON OF PARASHURAMA", "bhargavastra"], [0.22, "THE EARTH SWALLOWS KARNA'S WHEEL", "slow"]],
 		}],
