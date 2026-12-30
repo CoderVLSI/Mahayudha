@@ -1,34 +1,27 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Build Mahayudha Linux Desktop executable using Godot 4.3 headless export.
+# Builds Mahayudha for computers with the Godot 4.3 headless export.
+# Usage: build_desktop.sh [linux|windows|all]   (default: all)
+# The icon inside Mahayudha.exe needs rcedit, and on Linux wine as well, both
+# named in Godot's editor settings (export/windows/rcedit, export/windows/wine).
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-PROJECT_DIR="${REPO_ROOT}/godot"
-OUT_DIR="${REPO_ROOT}/dist/linux"
-OUT_BIN="${OUT_DIR}/Mahayudha.x86_64"
-TEMPLATE_DIR="${HOME}/.local/share/godot/export_templates/4.3.stable"
-
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TEMPLATES="${HOME}/.local/share/godot/export_templates/4.3.stable"
 GODOT_BIN="$(command -v godot4 || command -v godot || echo "${HOME}/.local/bin/godot4")"
-if [ ! -x "$GODOT_BIN" ]; then
-  echo "ERROR: Godot 4 not found. Run ./scripts/setup_tools.sh first." >&2
-  exit 1
-fi
+WHAT="${1:-all}"
 
-if [ ! -f "${TEMPLATE_DIR}/linux_release.x86_64" ]; then
-  echo "ERROR: Godot 4.3 Linux export template missing at ${TEMPLATE_DIR}/linux_release.x86_64" >&2
-  echo "Run: ./scripts/setup_tools.sh --with-templates" >&2
-  exit 1
-fi
+build() {  # preset, template, folder, program
+  if [ ! -f "${TEMPLATES}/$2" ]; then
+    echo "ERROR: export template $2 is missing. Run: ./scripts/setup_tools.sh --with-templates" >&2
+    exit 1
+  fi
+  mkdir -p "${REPO_ROOT}/dist/$3"
+  echo "==> Exporting $1..."
+  "$GODOT_BIN" --headless --path "${REPO_ROOT}/godot" --export-release "$1" "${REPO_ROOT}/dist/$3/$4"
+  ls -lh "${REPO_ROOT}/dist/$3"
+}
 
-mkdir -p "$OUT_DIR"
-
-echo "==> Importing/validating Godot project..."
-"$GODOT_BIN" --headless --path "$PROJECT_DIR" --quit
-
-echo "==> Exporting Linux Desktop release build to ${OUT_BIN}..."
-"$GODOT_BIN" --headless --path "$PROJECT_DIR" --export-release "Linux Desktop" "$OUT_BIN"
-
-echo "==> Done: ${OUT_BIN}"
-ls -lh "$OUT_BIN" "${OUT_DIR}/Mahayudha.pck" 2>/dev/null || ls -lh "$OUT_DIR"
+case "$WHAT" in linux|windows|all) ;; *) echo "Usage: $0 [linux|windows|all]" >&2; exit 1 ;; esac
+[ "$WHAT" = windows ] || build "Linux Desktop" linux_release.x86_64 linux Mahayudha.x86_64
+[ "$WHAT" = linux ] || build "Windows Desktop" windows_release_x86_64.exe windows Mahayudha.exe

@@ -83,9 +83,19 @@ Balance on Normal, bot with a wandering aim, 8 fights (the seed is fixed, so rep
 - Never tested: an online duel over the internet against the hosted server (only on one machine), a real phone (speed, heat, touch feel).
 - Portraits of the five heroes other than Ashwatthama are made from their game models, free of charge: `tools/characters/portrait_shots.gd` photographs, `portraits.py` paints. Run both again if a model changes. Ashwatthama keeps the owner's painting.
 
+### Desktop
+
+- `scripts/build_desktop.sh [linux|windows|all]` writes `dist/linux` and `dist/windows`; program and `.pck` belong together. The templates come from the official 4.3 `export_templates.tpz`.
+- The icon inside the `.exe` needs rcedit, on Linux through wine (editor settings `export/windows/rcedit` and `/wine`). Wine crashed here with `free(): invalid pointer` until it was started with a clean environment (`env -i HOME=... PATH=... WINEPREFIX=...`).
+- On a computer the game starts full screen; F11 or the settings change it (`GameState.set_full_screen`, only in exported builds). The `.exe` was only tried under wine, and it is not signed, so Windows warns at the first start.
+
+### The icon
+
+The owner wants Bhagwan Krishna blowing the Panchajanya, the conch raised to the top right as in the Gita Press (Gorakhpur) pictures. `tools/characters/icon_shot.gd` photographs the game's own Krishna, `app_icon.py` makes all the icon files (`assets/icons/app_icon*`).
+
 ### Android APK
 
-- `scripts/build_android.sh --release` with the release keystore variables pointing at a debug key gives a fast build for testing. Version 1.13.1 (code 14) was built this way (`architectures/x86_64=false` for that build only).
+- `scripts/build_android.sh --release` with the release keystore variables pointing at a debug key gives a fast build for testing. Version 1.13.2 (code 15) was built this way (`architectures/x86_64=false` for that build only).
 - Cloud container without the Android SDK: `apt-get install apksigner adb zipalign`, then a folder with `platform-tools/adb` and `build-tools/34.0.0/apksigner` as links serves as `ANDROID_HOME` and as `android_sdk_path` in the editor settings.
 - The debug key is not in the repo, and each container makes its own. Android refuses an update signed with another key: uninstall the old game first.
 - To see what a phone will draw: unzip `assets/` from the APK and run it with `--display-driver x11 --rendering-driver opengl3_es` (needs `libegl1 libegl-mesa0 libgles2`). Desktop OpenGL cannot read the APK's ETC2 textures and shows them black or missing.

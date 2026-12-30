@@ -383,6 +383,14 @@ func _build_settings_modal() -> void:
 			Input.vibrate_handheld(40))
 	buzz_row.add_child(_buzz_check)
 
+	if gs.is_desktop_game():  # there is nothing to vibrate on a computer
+		buzz_title.text = "Full Screen (F11)"
+		_buzz_check.free()
+		_buzz_check = CheckButton.new()
+		_buzz_check.button_pressed = gs.full_screen
+		_buzz_check.toggled.connect(gs.set_full_screen)
+		buzz_row.add_child(_buzz_check)
+
 	# SFX Provider dropdown
 	var prov_row := HBoxContainer.new()
 	prov_row.add_theme_constant_override("separation", 10)
@@ -492,6 +500,9 @@ func _on_multiplayer_pressed() -> void:
 func _on_settings_pressed() -> void:
 	_play_sfx("ui_click")
 	_settings_status.text = ""
+	var gs := get_node("/root/GameState")
+	if gs.is_desktop_game():
+		_buzz_check.set_pressed_no_signal(gs.full_screen)
 	var am := get_node_or_null("/root/AudioManager")
 	if am != null and am.has_method("get_sfx_config"):
 		var cfg: Dictionary = am.call("get_sfx_config")

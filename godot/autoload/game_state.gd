@@ -758,12 +758,14 @@ var match_stats: Dictionary = {}
 const CONTROLS_PATH := "user://controls.cfg"
 var aim_speed: float = 1.0  # 0.4 slow to 2.0 fast
 var vibration: bool = true
+var full_screen: bool = true  # on a computer; F11 changes it
 
 
 func save_controls() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("controls", "aim_speed", aim_speed)
 	cfg.set_value("controls", "vibration", vibration)
+	cfg.set_value("controls", "full_screen", full_screen)
 	cfg.save(CONTROLS_PATH)
 
 
@@ -772,10 +774,31 @@ func _load_controls() -> void:
 	if cfg.load(CONTROLS_PATH) == OK:
 		aim_speed = clampf(float(cfg.get_value("controls", "aim_speed", 1.0)), 0.4, 2.0)
 		vibration = bool(cfg.get_value("controls", "vibration", true))
+		full_screen = bool(cfg.get_value("controls", "full_screen", true))
+
+
+## A computer, and not the editor or a test.
+func is_desktop_game() -> bool:
+	return OS.has_feature("pc") and OS.has_feature("template")
+
+
+func set_full_screen(on: bool) -> void:
+	full_screen = on
+	get_window().mode = Window.MODE_FULLSCREEN if on else Window.MODE_MAXIMIZED
+	save_controls()
+
+
+func _on_window_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F11:
+		set_full_screen(not full_screen)
 
 
 func _ready() -> void:
 	_load_controls()
+	if is_desktop_game():
+		get_window().window_input.connect(_on_window_input)  # works while the game is paused, too
+		if full_screen:
+			get_window().mode = Window.MODE_FULLSCREEN
 	_ensure_valid_selections()
 
 
