@@ -73,7 +73,7 @@ func _ready() -> void:
 	_spawn_archers()
 	if not _war.is_empty():
 		_apply_war()
-	get_node("/root/AudioManager").play_music("" if _war.is_empty() else "war")
+	get_node("/root/AudioManager").play_music("war")
 	_setup_hud()
 	if player_archer is MahayudhaArcher and camera:
 		AstraFX.warm_up(camera, player_archer.equipped_astras + opponent_archer.equipped_astras)

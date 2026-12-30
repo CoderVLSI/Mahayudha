@@ -111,7 +111,7 @@ func set_mode(m: String) -> void:
 	var war := get_node("/root/Campaign")
 	war.playing = false
 	war.choosing = war.choosing and m == "astras"
-	get_node("/root/AudioManager").play_music("story" if m in ["war", "gita"] or war.choosing else "")
+	get_node("/root/AudioManager").play_music("story")
 	var gs := get_node("/root/GameState")
 	for pair in [["you", gs.selected_player_char], ["foe", gs.selected_opponent_char]]:
 		if _hero[pair[0]].is_empty():

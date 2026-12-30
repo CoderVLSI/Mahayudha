@@ -182,7 +182,7 @@ func _cast(b: Dictionary) -> Array:
 			named.append_array(w.replace("@", ":").split(":").slice(1))
 		for n: String in named:
 			var id := model_of(n)
-			if not id.is_empty() and not WarDays.PALACE.has(id) and not out.has(id) and (WarDays.PASSING.has(id) or out.filter(func(o: String) -> bool: return not WarDays.PASSING.has(o)).size() < 5):
+			if not id.is_empty() and not WarDays.PALACE.has(id) and not out.has(id) and (_passes(id) or out.filter(func(o: String) -> bool: return not _passes(o)).size() < 5):
 				out.append(id)
 	for pair: Array in [["arjuna", "krishna"], ["krishna", "arjuna"]]:  # no chariot without its driver, and none without its warrior
 		if out.has(pair[0]) and not out.has(pair[1]):
@@ -225,7 +225,7 @@ func _bring_cast(ids: Array) -> void:
 		var red: bool = RED_SIDE.has(id)
 		var two: bool = id in ["krishna", "arjuna"]
 		var spot: Array = (SPOTS if red or two or not ours else BESIDE)[mini(count[red], 3)]
-		if WarDays.PASSING.has(id):
+		if _passes(id):
 			spot = PASSERS_BY[passing[red] % PASSERS_BY.size()]
 			passing[red] += 1
 			if ours and not red and not WarDays.DAYS[_war_state.day].has("epilogue"):
@@ -244,7 +244,7 @@ func _bring_cast(ids: Array) -> void:
 		var head := rig.skeleton.find_bone("head")
 		_actors[id] = {"rig": rig, "mace": mace, "red": red, "now": rig.skeleton.get_bone_global_rest(head).origin.y * size + 0.10, "face": Vector3.ZERO, "goal": rig.position, "home": rig.position, "draw": -1.0, "aim": -side}
 		rig.rotation.y = _yaw_to(side)
-		if not mace and not two and count[red] == 1 and not WarDays.PASSING.has(id):
+		if not mace and not two and count[red] == 1 and not _passes(id):
 			var c := WarChariot.new()
 			if c.setup(id):
 				add_child(c)
@@ -399,12 +399,19 @@ func _paths() -> Array:
 	return out
 
 
+## People who are only there while a line names them: always, or on this day ("guests").
+func _passes(id: String) -> bool:
+	return WarDays.PASSING.has(id) or WarDays.DAYS[_war_state.day].get("guests", []).has(id)
+
+
 ## Is this person where the scene is now?
 func _here(id: String) -> bool:
-	if _actors[id].has("left") or WarDays.PASSING.has(id) and not _named_now.has(id):
+	if _place == "tent" and _council.has(id):
+		return not _actors[id].has("left")
+	if _actors[id].has("left") or _passes(id) and not _named_now.has(id):
 		return false
 	if _place == "tent":
-		return _council.has(id)
+		return false
 	if _place == "wheel":
 		return id == "abhimanyu" or _actors[id]["red"] and not WarDays.PALACE.has(id)
 	return id == "arjuna" if _place == "cosmos" else WarDays.PALACE.has(id) == (_place == "palace")
@@ -492,6 +499,8 @@ func _into_the_tent(there: bool) -> void:
 			if rig.bow:
 				rig.bow.visible = true
 				rig.laid_down = a["before"][2]
+			elif a["mace"] and rig.mace:
+				rig.mace.visible = true
 			rig.visible = _here(id)
 		return
 	_council.clear()
@@ -516,6 +525,8 @@ func _into_the_tent(there: bool) -> void:
 		if rig.bow:
 			rig.bow.visible = false
 			rig.laid_down = true
+		elif a["mace"] and not a["red"] and rig.mace:  # a guest comes unarmed
+			rig.mace.visible = false
 		a["draw"] = -1.0
 		a.erase("busy")
 		rig.visible = true
@@ -724,7 +735,7 @@ func _next() -> void:
 	for w: String in (l[2] if l.size() > 2 else "").split(" ", false):
 		_named_now.append_array(w.replace("@", ":").split(":").slice(1))
 	for id: String in _actors:
-		_actors[id]["rig"].visible = _here(id) and (WarDays.PASSING.has(id) or not (l.size() > 2 and "shot:sons" in l[2]))
+		_actors[id]["rig"].visible = _here(id) and (_passes(id) or not (l.size() > 2 and "shot:sons" in l[2]))
 	for id: String in _actors:
 		var rig: HeroRig = _actors[id]["rig"]
 		var talks: bool = id == model_of(voice_of(l))

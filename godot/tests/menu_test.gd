@@ -149,6 +149,12 @@ func run() -> void:
 	ok(not current_scene.has_node("MaceSelect"), "Escape closes it")
 	await click(at("SETTINGS"))
 	ok(current_scene._settings_overlay.visible, "click opens: SETTINGS")
+	var audio := root.get_node("AudioManager")
+	var was: float = audio.music_volume
+	ok(audio._music != null and audio._music.bus == "Music", "the menu has music")
+	current_scene._music_slider.value = 0.35
+	ok(is_equal_approx(audio.music_volume, 0.35) and absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music")) + 6.02) < 0.1, "the music has a volume of its own")
+	current_scene._music_slider.value = was
 	await key(KEY_ESCAPE)
 	ok(not current_scene._settings_overlay.visible, "Escape closes settings")
 	await menu()

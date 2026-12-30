@@ -4,7 +4,7 @@ extends RefCounted
 
 const AT := Vector3(0, 620, 0)  # high above the field, as the wheel is; the gate looks to -Z
 const TABLE := AT + Vector3(0, 0.44, 5.25)
-const SPOTS := [Vector3(-1.40, 0.43, 4.15), Vector3(1.40, 0.43, 4.15), Vector3(2.35, 0.43, 3.25), Vector3(-2.35, 0.43, 3.25), Vector3(3.0, 0.0, 1.5)]
+const SPOTS := [Vector3(-1.40, 0.43, 4.15), Vector3(1.40, 0.43, 4.15), Vector3(2.10, 0.43, 3.20), Vector3(2.95, 0.43, 3.55), Vector3(1.75, 0.0, 1.35), Vector3(0.85, 0.0, 1.70)]
 
 
 static func _mesh(model: String, part := "") -> Mesh:

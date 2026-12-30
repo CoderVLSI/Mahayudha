@@ -24,6 +24,7 @@ var sfx_api_provider: String = "procedural" ## "procedural", "backend_proxy", "e
 var sfx_api_endpoint: String = ""
 
 var _master_volume: float = 0.85
+var music_volume: float = 0.7  # of the Music bus, under the master volume
 var _muted: bool = false
 var _ambient_enabled: bool = true
 
@@ -165,6 +166,7 @@ func _load_sfx_config() -> void:
 		sfx_api_key = str(cfg.get_value("sfx", "api_key", ""))
 		sfx_api_endpoint = str(cfg.get_value("sfx", "endpoint", ""))
 		_master_volume = clampf(float(cfg.get_value("audio", "master_volume", 0.85)), 0.0, 1.0)
+		music_volume = clampf(float(cfg.get_value("audio", "music_volume", 0.7)), 0.0, 1.0)
 		_muted = bool(cfg.get_value("audio", "muted", false))
 		_ambient_enabled = bool(cfg.get_value("audio", "ambient_enabled", true))
 
@@ -189,6 +191,7 @@ func _save_sfx_config() -> void:
 	cfg.set_value("sfx", "api_key", sfx_api_key)
 	cfg.set_value("sfx", "endpoint", sfx_api_endpoint)
 	cfg.set_value("audio", "master_volume", _master_volume)
+	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("audio", "muted", _muted)
 	cfg.set_value("audio", "ambient_enabled", _ambient_enabled)
 	cfg.save(CONFIG_PATH)
@@ -228,6 +231,12 @@ func set_master_volume(linear: float) -> void:
 	master_volume_changed.emit(_master_volume)
 
 
+func set_music_volume(linear: float) -> void:
+	music_volume = clampf(linear, 0.0, 1.0)
+	_apply_master_volume()
+	_save_sfx_config()
+
+
 func get_master_volume() -> float:
 	return _master_volume
 
@@ -252,6 +261,14 @@ func _apply_master_volume() -> void:
 	AudioServer.set_bus_mute(bus_idx, _muted)
 	var db := -80.0 if _master_volume <= 0.0001 else linear_to_db(_master_volume)
 	AudioServer.set_bus_volume_db(bus_idx, db)
+	var tunes := AudioServer.get_bus_index("Music")
+	if tunes < 0:
+		tunes = AudioServer.bus_count
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(tunes, "Music")
+		AudioServer.set_bus_send(tunes, "Master")
+	# 70 % is the loudness that the scenes were mixed at
+	AudioServer.set_bus_volume_db(tunes, -80.0 if music_volume <= 0.0001 else linear_to_db(music_volume / 0.7))
 
 
 ## Public API: Toggle ambient battlefield wind loop.
@@ -303,6 +320,7 @@ func play_music(id: String) -> void:
 	tune.loop = true
 	_music = AudioStreamPlayer.new()
 	_music.stream = tune
+	_music.bus = "Music"
 	_music.volume_db = -40.0
 	add_child(_music)
 	_music.play()

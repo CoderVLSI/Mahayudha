@@ -294,7 +294,7 @@ const DAYS: Array[Dictionary] = [
 		],
 	},
 	{
-		"title": "The Wind and the Mountain", "book": "Bhishma Parva", "verse": "9.31", "gift": "",
+		"title": "The Wind and the Mountain", "guests": ["yudhishthira", "bhima", "nakula", "sahadeva"], "book": "Bhishma Parva", "verse": "9.31", "gift": "",
 		"about": "Bhishma has sworn to win or die. Drona meets Arjuna, teacher against pupil, astra against astra.",
 		"before": [
 			["duryodhana", "Grandfather, eight days! Kill the Pandavas, or stand aside and let Karna do it.", "place:tent light:night shot:council@duryodhana to:bhishmacharya"],
@@ -311,7 +311,7 @@ const DAYS: Array[Dictionary] = [
 		"after": [
 			["sanjaya", "But no one could stop Bhishma. Krishna ran at him a second time, with only a whip in his hand, and Arjuna held him back by the feet.", "shot:walk@krishna to:bhishmacharya go:krishna:3.0 raise:krishna"],
 			["arjuna", "Stop, Keshava! You swore not to fight. The burden is mine. I will bring him down.", "shot:over@arjuna to:krishna kneel:arjuna fold:arjuna home:krishna"],
-			["sanjaya", "That night the five brothers went unarmed to Bhishma's tent, and asked him how he could be killed.", "place:tent light:night shot:camp_wide@bhishmacharya rise:arjuna rise:yudhishthira"],
+			["sanjaya", "That night the five brothers went unarmed to Bhishma's tent, and asked him how he could be killed.", "place:tent light:night shot:council@bhishmacharya to:arjuna rise:arjuna rise:yudhishthira rise:bhima rise:nakula rise:sahadeva"],
 			["bhishmacharya", "I will not raise my bow against Shikhandi, who was born a woman. Put Shikhandi before you, Arjuna, and shoot from behind. Do it soon. I am tired of this.", "shot:close@bhishmacharya to:arjuna"],
 		],
 	},

@@ -27,6 +27,7 @@ var _leaving := false
 var _settings_overlay: Control
 var _volume_slider: HSlider
 var _volume_label: Label
+var _music_slider: HSlider
 var _aim_slider: HSlider
 var _buzz_check: CheckButton
 var _mute_check: CheckButton
@@ -293,6 +294,36 @@ func _build_settings_modal() -> void:
 	_volume_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_volume_label.add_theme_color_override("font_color", GOLD_BRIGHT)
 	vol_row.add_child(_volume_label)
+
+	# Music volume
+	var audio := get_node("/root/AudioManager")
+	var tune_row := HBoxContainer.new()
+	tune_row.add_theme_constant_override("separation", 10)
+	vb.add_child(tune_row)
+	var tune_title := Label.new()
+	tune_title.text = "Music Volume"
+	tune_title.custom_minimum_size = Vector2(150, 0)
+	tune_title.add_theme_color_override("font_color", IVORY)
+	tune_row.add_child(tune_title)
+	_music_slider = HSlider.new()
+	_music_slider.min_value = 0.0
+	_music_slider.max_value = 1.0
+	_music_slider.step = 0.05
+	_music_slider.value = audio.music_volume
+	_music_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_music_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for n in ["slider", "grabber_area", "grabber_area_highlight"]:
+		_music_slider.add_theme_stylebox_override(n, _volume_slider.get_theme_stylebox(n))
+	tune_row.add_child(_music_slider)
+	var tune_label := Label.new()
+	tune_label.text = "%d%%" % roundi(audio.music_volume * 100.0)
+	tune_label.custom_minimum_size = Vector2(46, 0)
+	tune_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	tune_label.add_theme_color_override("font_color", GOLD_BRIGHT)
+	tune_row.add_child(tune_label)
+	_music_slider.value_changed.connect(func(v: float) -> void:
+		tune_label.text = "%d%%" % roundi(v * 100.0)
+		audio.set_music_volume(v))
 
 	# Mute toggle
 	var mute_row := HBoxContainer.new()
