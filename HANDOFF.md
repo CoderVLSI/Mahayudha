@@ -32,7 +32,7 @@ The owner asked for the whole war, all 18 days, with cutscenes and the complete 
 - `scripts/war.gd` is the map of the war; `scripts/gita.gd` the reader: 700 verses, Sanskrit, transliteration, plain English, Besant 1922, Hindi, word by word. The credit to readgita.com (https://readgita.com, CC BY 4.0) must stay on that screen. Sources: `assets/gita/CREDITS.txt`.
 - In the war the archers fight from their chariots, as the owner asked (`archer.gd` `board`, `mount`; `war_chariot.gd` `take`, `steer`): Krishna drives Arjuna, Shalya drives Karna on day 17, a charioteer with Sanjaya's body drives everyone else. `on_foot` and `drivers` in `war_days.gd` say who differs. Free duels, online play and the maces stay on foot. In a cutscene `ride:arjuna:krishna shot:ride` shows him being driven.
 - Whoever speaks a verse must be in the picture; `campaign_test.gd` checks it. The owner's complaint came from an old build (1.7.0), so the menu now shows the version (`application/config/version`; keep it equal to the one in `export_presets.cfg`).
-- Balance on Normal, last measured 2026-12-29 with 6 to 8 bot fights each: every battle is won at least 5 times in 8.
+- Balance on Normal, last measured 2026-12-30 with 8 bot fights each: every battle is won at least 5 times in 8.
 - `scripts/vishvarupa.gd` is the vision of chapter 11, 900 m above the field. First the serene form (`vishvarupa.py`), then from 11.24 the terrible one, as the owner asked: `wrath()` shows five faces with burning mouths (`kala.glb`, made by `tools/characters/kala.py` from the head of the owner's Vishvarupa, blend shape `wrath`, shader `kala.gdshader`), `devour()` the rivers of warriors, `heroes()` Bhishma, Drona and Karna among them. Arjuna shrinks back and shakes (`tremble:x:amount`, in `hero_pose_modifier.gd`). Watch out: the Compatibility renderer leaves lamps out of the first thing it draws with a shader; `Vishvarupa.watch()` says how that is got round.
 - The soldiers (`tools/world/make_soldiers.py`) are thinned from the owner's Arjuna and Karna. The five pieces of music (story, war, palace, vision, sorrow) come from ElevenLabs Music on the owner's subscription, looped with a crossfade; `tools/audio/make_music.py` made the synthesised ones before them.
 - On 2026-12-29 the owner sent Krishna, Abhimanyu, Yudhishthira, Nakula and Sahadeva (`GLBs-1.zip`, not in the repo). `tools/characters/fit_story.py --pack <dir>` repaints lips and beards, clears skin and cloth that pierced the armour, thins them from 218-356k to 68-108k triangles and fits them to the game skeleton; then `story_clips.py` (run in Blender) gives the four unarmed ones calm clips and the gestures `talk`, `bless`, `raise`, `fold`. They have no textures: colour is in the vertices, metallic and roughness in UV (`HeroMaterials.PAINTED`).
@@ -59,6 +59,7 @@ Codex publishes on branch `codex-assets` and the release `Assets`; packs 11 to 1
 - **Duryodhana's mace** is now the pack's, with a longer shaft for two hands. It took the place of the stand-in.
 - **The camp**: `war_camp.gd` `build()` is a place of the story (`place:tent`, shots `council`, `table`, `camp_wide`; days 3, 7, 9, 11 and 12). `behind()` is the gate, towers and palisade behind each army (`camp_far.glb`). The burning camp of the last night has a blue gate and towers.
 - **Left out**: the pack's bows (Gandiva, Vijaya) and its mace for Bhima, because the owner chose their own before. Ask before swapping.
+- `guests` in a day of `war_days.gd` are people who are there only while a line names them, on that day alone (the brothers in Bhishma's tent, day 9).
 - Lamps (OmniLight3D) light the heroes' double-sided materials unreliably in the Compatibility renderer. The tent is therefore lit by turning `sun_light`.
 
 ### Tests (all pass)
@@ -68,23 +69,23 @@ Codex publishes on branch `codex-assets` and the release `Assets`; packs 11 to 1
 | `res://tests/playtest.gd -- matches=0` (add `only=astras`, `only=phone,endings` or `only=screens,bow,controls` to run parts side by side) | 126 checks |
 | `res://tests/playtest.gd -- level=1 matches=8` (0 easy, 1 normal, 2 hard) | bot wins 7/8, 7/8, 2/8; about 25 to 30 s a duel |
 | `res://tests/mace_playtest.gd` | 38 checks |
-| `res://tests/menu_test.gd` | 34 checks, all menu screens |
+| `res://tests/menu_test.gd` | 36 checks, all menu screens |
 | `res://tests/campaign_test.gd` (parts: `only=words,progress,screens`, `only=lips`, `only=story days=1-5`, `only=flow`) | all pass: the Gita's 700 verses, all days, saving, screens, cutscenes (who holds the reins, whether the armies fight, whether the speaker's lips move), a day from start to end |
 | `res://tests/campaign_test.gd -- bots=3 n=8 level=1` | how hard a day is; see "Balance" |
 | `tools/online_test.sh` | a real online duel on one machine: local server and two copies of the game. Needs `backend/requirements.txt`; name the right Python with `PYTHON=...` |
 | `cd backend && python -m pytest` | 5 tests |
 
-Balance on Normal, bot with a wandering aim that never picks up new astras: days 1, 2 and 4 6/6, day 3 6/8, day 5 8/8.
+Balance on Normal, bot with a wandering aim, 8 fights (the seed is fixed, so repeating a run adds nothing): days 9, 6, 14.2, 15.2 and 19 are the hardest (5/8), the others 6/8 to 8/8.
 
 ### Not done
 
-- Antigravity did not deliver 28 files: icons `astra_vasavishakti` and `mahayudha_emblem`; all 10 of `fx/`; 4 backgrounds and 2 app icons; models banyan, chariot, chariot_broken, palace, war_tent, weapon_rack; 4 music tracks. The menu and free duels have no music.
+- Antigravity did not deliver 28 files: icons `astra_vasavishakti` and `mahayudha_emblem`; all 10 of `fx/`; 4 backgrounds and 2 app icons; models banyan, chariot, chariot_broken, palace, war_tent, weapon_rack; 4 music tracks. The menu and free duels borrow `story.ogg` and `war.ogg`; the settings have a music volume (bus `Music`, made in `audio_manager.gd`).
 - Never tested: an online duel over the internet against the hosted server (only on one machine), a real phone (speed, heat, touch feel).
 - Portraits of the five heroes other than Ashwatthama are made from their game models, free of charge: `tools/characters/portrait_shots.gd` photographs, `portraits.py` paints. Run both again if a model changes. Ashwatthama keeps the owner's painting.
 
 ### Android APK
 
-- `scripts/build_android.sh --release` with the release keystore variables pointing at a debug key gives a fast build for testing. Version 1.13.0 (code 13) was built this way (`architectures/x86_64=false` for that build only).
+- `scripts/build_android.sh --release` with the release keystore variables pointing at a debug key gives a fast build for testing. Version 1.13.1 (code 14) was built this way (`architectures/x86_64=false` for that build only).
 - Cloud container without the Android SDK: `apt-get install apksigner adb zipalign`, then a folder with `platform-tools/adb` and `build-tools/34.0.0/apksigner` as links serves as `ANDROID_HOME` and as `android_sdk_path` in the editor settings.
 - The debug key is not in the repo, and each container makes its own. Android refuses an update signed with another key: uninstall the old game first.
 - To see what a phone will draw: unzip `assets/` from the APK and run it with `--display-driver x11 --rendering-driver opengl3_es` (needs `libegl1 libegl-mesa0 libgles2`). Desktop OpenGL cannot read the APK's ETC2 textures and shows them black or missing.
